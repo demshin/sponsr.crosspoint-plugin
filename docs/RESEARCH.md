@@ -210,7 +210,44 @@ sponsr.crosspoint-plugin/
 
 **Этап 3 — публикация в Plugin Hub.**
 
-## 9. Что нужно проверить вручную (из облака sponsr.ru недоступен)
+## 9. Проверено вживую (2026-12-12, без входа в аккаунт)
+
+- Сайт за QRATOR (защита от DDoS), но запросы с зарубежного облачного IP
+  проходят (сайт определил страну как US). Хороший знак для Cloudflare Worker.
+- `GET /api/v2/content/posts/?project_id=…&limit=…&page=…&orderBy=date&orderByType=desc&withText=true`
+  отвечает JSON `{total, list:[{id, project_id, date, title, level_id,
+  available, image, duration_text, duration_video, duration_podcast, …}], page, limit}`.
+  Без входа `available: false` и текста нет.
+- `GET /project/{id}/more-posts/?offset=N` отвечает JSON `response.rows[]`,
+  `rows_count`. В строке есть `post_id`, `post_title`, `post_date`,
+  `post_url`, `project_title`, `project_url`, `level_name`, `files`
+  (аудио — ссылки на `media.sponsr.ru`), `_available`, `post_small_text`.
+- `project_id` есть в `__NEXT_DATA__` страницы проекта (`props.pageProps.project.id`).
+- `/memberships/subscribe/` без входа делает 301 на главную (нужна авторизация).
+- `/feed/` — страница Next.js, данные в `__NEXT_DATA__`.
+- **Вход:** `POST /auth/signin` с заголовком `Token-Captcha` (Яндекс
+  SmartCaptcha, `captchaEnabled: true`), есть 2FA (`/auth/2fa`). **Логин по
+  паролю из плагина невозможен**, остаётся cookie из браузера.
+- Новый фронтенд использует `POST /api/v2/auth/refresh-token` (нужен CSRF),
+  который возвращает `data.access_token`. Его кладут в
+  `Authorization: Bearer …` для API. Значит, кроме `SESS` может понадобиться
+  долгоживущая refresh-cookie. Её имя видно только после входа.
+
+Чтобы проверить остальное, запустите `tools/probe-console.js` в консоли
+браузера на sponsr.ru после входа. Скрипт печатает только структуру ответов,
+без cookie и текстов.
+
+## 10. Cloudflare: бесплатный план
+
+Workers Free (по данным на конец 2026, лимиты могут меняться): 100 000
+запросов в сутки, 10 мс CPU на запрос, ограничение на число подзапросов,
+KV — 100 000 чтений и 1 000 записей в сутки. Для одного читателя этого с
+запасом. Узкое место — CPU 10 мс, поэтому EPUB упаковывается без сжатия
+(STORE), а картинки ужимает Cloudflare Images (на бесплатном плане есть
+месячный лимит трансформаций), а не код Worker. Instapaper-плагин работает
+на бесплатном плане.
+
+## 11. Что нужно проверить вручную
 
 - Живы ли эндпоинты `/memberships/subscribe/`, `/api/v2/content/posts/`,
   `/project/{id}/more-posts/`, `/feed`, и в каком формате общая лента.
