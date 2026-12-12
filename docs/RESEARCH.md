@@ -254,3 +254,41 @@ KV — 100 000 чтений и 1 000 записей в сутки. Для одн
 - Как устроен вход (форма, капча, SMS) и сколько живёт `SESS`.
 - Доступен ли sponsr.ru из Cloudflare Workers.
 - Какая версия прошивки стоит на читалке и включены ли плагины.
+
+## 12. Подтверждённое API (проверено с входом, 2026-12-12)
+
+Новое API Sponsr — `https://sponsr.ru/api/v2/...`. Cookie оно не принимает,
+нужен токен доступа.
+
+**Вход**
+- `SESS` — единственная cookie входа: HttpOnly, Secure, живёт 1 год.
+- `GET /api/v2/auth/refresh-token` с `Cookie: SESS=…` →
+  `{"message_code":"INFO_AUTH","data":{"email","access_token"}}`.
+  `access_token` — JWT на **1 час** (`userId`, `userEmail`, `exp`, …).
+  Без входа — 403.
+- Дальше все запросы идут с `Authorization: Bearer <access_token>`.
+- Сайт может выдать новую `SESS` в `Set-Cookie` (так ведёт себя `/csrf/fetch`):
+  мост должен сохранять обновлённую cookie.
+- Для POST сайт добавляет `x-csrf-token` из `GET /api/v2/csrf/fetch` (`data.csrfToken`).
+
+**Данные**
+- Подписки: `GET /api/v2/content/projects/subscribed?withoutPagination=true` →
+  `{total, list:[{id, url, title, owner{name}, level{id,name,price}, status,
+  last_paid, logo{1x,2x}}]}`. Старая страница `/memberships/subscribe/`
+  показывает больше строк (6 против 3), видимо вместе с бесплатными
+  подписками или истёкшими. Нужно сравнить.
+- Лента подписок: `GET /api/v2/content/feed/posts?page=N&limit=M&feed_type=all&withFiles=true`
+  → `{total, list:[{id, project_id, project_title, project_url, level_id,
+  date, title, content_type, available, text{post_id,text}, text_truncated,
+  files, duration_*}], page, limit}`. Текст в ленте обрезан.
+- Посты проекта: `GET /api/v2/content/posts/?project_id=…&page=…&limit=…&orderBy=date&orderByType=desc`.
+- Полный пост: `GET /api/v2/content/posts/{id}?project_id={pid}&text=true&tags=true&withFiles=true`
+  → `list[0].text.text` — HTML (`p`, `em`, `b`, `a`, `br`, …), в примере 17 КБ.
+- Отметки «просмотрено»: `GET /api/v2/content/visit-history/check?postIds=1,2,3`
+  → `{visited:{"<id>":"<ISO-время>"}}`; запись —
+  `POST /api/v2/content/visit-history/record` `{postId}`. Сайт ставит отметку,
+  когда пост просто показан в ленте, поэтому это «видел», а не «прочитал».
+  Статус «прочитано» плагин хранит сам, а при дочитывании дополнительно
+  отправляет `record`.
+- Личные RSS (`/api/v2/content/rss/user/{projectId}`) у всех трёх проектов
+  отвечают 404: авторы RSS не включили. Вход без cookie через RSS не годится.
