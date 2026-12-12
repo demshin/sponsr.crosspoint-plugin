@@ -18,11 +18,22 @@
     for (const m of String(html).matchAll(/<([a-zA-Z0-9-]+)/g)) counts[m[1].toLowerCase()] = (counts[m[1].toLowerCase()] || 0) + 1;
     return counts;
   };
+  // Новый API принимает не cookie, а короткий токен: сайт получает его по
+  // cookie SESS через /auth/refresh-token и шлёт как Authorization: Bearer.
+  let bearer = null;
   const getJson = async (url) => {
-    const r = await fetch(url, { credentials: 'include' });
+    const r = await fetch(url, { credentials: 'include', headers: bearer ? { Authorization: `Bearer ${bearer}` } : {} });
     const t = await r.text();
     try { return { status: r.status, json: JSON.parse(t) }; } catch { return { status: r.status, text_len: t.length, ct: r.headers.get('content-type') }; }
   };
+
+  // 0. Токен доступа (сам токен не печатается)
+  const rt = await getJson(`${API}/auth/refresh-token`);
+  bearer = rt.json?.data?.access_token ?? null;
+  out.refresh_token = { status: rt.status, message_code: rt.json?.message_code ?? null, got_access_token: !!bearer, data_keys: rt.json?.data ? Object.keys(rt.json.data) : null };
+  if (bearer) {
+    try { const p = JSON.parse(atob(bearer.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))); out.refresh_token.jwt_claims = Object.keys(p); out.refresh_token.lifetime_s = p.exp && p.iat ? p.exp - p.iat : null; } catch { out.refresh_token.jwt = false; }
+  }
 
   // 1. Подписки в JSON
   const subs = await getJson(`${API}/content/projects/subscribed?withoutPagination=true`);
