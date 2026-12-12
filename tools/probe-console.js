@@ -1,10 +1,11 @@
 // Проверка API Sponsr из консоли браузера.
 //
-// Как запустить: войдите на https://sponsr.ru, откройте DevTools (F12) →
-// вкладка Console, вставьте весь этот файл и нажмите Enter.
+// Как запустить на компьютере: войдите на https://sponsr.ru, откройте DevTools
+// (F12) → вкладка Console, вставьте весь этот файл и нажмите Enter.
+// На телефоне: закладка из tools/probe-bookmarklet.txt (см. docs/PROBE.md).
 // Скрипт делает только GET-запросы к sponsr.ru от вашего имени и печатает
 // СТРУКТУРУ ответов (имена полей, типы, длины). Значения cookie, токены и
-// тексты постов не печатаются. Результат копируется в буфер обмена.
+// тексты постов не печатаются. Результат показывается на странице.
 (async () => {
   const out = {};
   const shape = (v, depth = 0) => {
@@ -72,5 +73,25 @@
   delete out._projectIds;
   const text = JSON.stringify(out, null, 1);
   console.log(text);
-  try { await navigator.clipboard.writeText(text); console.log('Скопировано в буфер обмена.'); } catch {}
+  // Показываем результат на странице: на телефоне консоли нет.
+  const box = document.createElement('div');
+  box.style.cssText = 'position:fixed;inset:0;z-index:2147483647;background:#fff;padding:12px;display:flex;flex-direction:column;gap:8px';
+  const ta = document.createElement('textarea');
+  ta.value = text;
+  ta.readOnly = true;
+  ta.style.cssText = 'flex:1;font:12px monospace;width:100%';
+  const copy = document.createElement('button');
+  copy.textContent = 'Копировать';
+  copy.style.cssText = 'font-size:18px;padding:12px';
+  copy.onclick = async () => {
+    ta.select();
+    try { await navigator.clipboard.writeText(text); } catch { document.execCommand('copy'); }
+    copy.textContent = 'Скопировано';
+  };
+  const close = document.createElement('button');
+  close.textContent = 'Закрыть';
+  close.style.cssText = 'font-size:18px;padding:12px';
+  close.onclick = () => box.remove();
+  box.append(copy, ta, close);
+  document.body.append(box);
 })();
