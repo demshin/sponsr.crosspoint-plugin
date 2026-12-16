@@ -1,0 +1,10 @@
+name = "sponsr-crosspoint"
+main = "index.js"
+compatibility_date = "2026-12-01"
+preview_urls = false
+
+# Post history. No database_id or account_id: the Deploy button and `wrangler deploy`
+# provision a database in the reader's own account, and a Worker that already has
+# a DB binding keeps it. history.js creates its tables on first use.
+[[d1_databases]]
+binding = "DB"

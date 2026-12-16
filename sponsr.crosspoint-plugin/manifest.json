@@ -1,0 +1,26 @@
+{
+  "name": "sponsr",
+  "title": "Sponsr",
+  "description": "Лента подписок Sponsr, скачивание постов в EPUB и отметки о прочтении.",
+  "version": "0.5.0",
+  "author": "demshin",
+  "mount": "settings",
+  "compatibility": {
+    "firmware_family": [
+      "crosspoint"
+    ],
+    "plugin_api_min": 1,
+    "requires": [
+      "catalog.lists",
+      "catalog.list_index_mapping",
+      "catalog.bundle_install"
+    ]
+  },
+  "files": [
+    "manifest.json",
+    "device.json",
+    "plugin.js",
+    "README.md",
+    "LICENSE"
+  ]
+}

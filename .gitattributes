@@ -1,0 +1,11 @@
+# Release archives store working-tree bytes as they are, so text files are checked
+# out with LF everywhere: their SHA-256 must not depend on core.autocrlf.
+* text=auto eol=lf
+
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.webp binary
+*.epub binary
+*.zip binary
