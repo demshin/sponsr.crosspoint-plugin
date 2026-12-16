@@ -283,7 +283,8 @@ const EVENT_LINE_BYTES = 512;
 const EVENT_TITLE_BYTES = EVENT_LINE_BYTES - 1 /* newline */ - 1 /* C string terminator, to be safe */
   - encoder.encode(JSON.stringify({
     e: 'book.downloaded', id: 'ffffffff-4294967295', ts: 1797397544,
-    vars: { path: '/sponsr/' + 'a'.repeat(64) + '/' + 'n'.repeat(FILENAME_BYTES), title: '', plugin: 'sponsr' },
+    // Include the longest collision suffix accepted by the event parser.
+    vars: { path: '/sponsr/' + 'a'.repeat(64) + '/' + 'n'.repeat(FILENAME_BYTES) + ' (9999)', title: '', plugin: 'sponsr' },
   })).length;
 
 // Worst case over the escaping styles the firmware might use: \uXXXX for control characters,

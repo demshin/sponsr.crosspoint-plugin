@@ -3,7 +3,7 @@ import {
   CAPABILITIES, SERVICE, VERSION, buildLists, catalogAuthor, catalogTitle, catalogView, epubFilename, epubInput, id, label,
   plainText, projectFolder, readPost, text,
 } from './catalog.js';
-import { ensureHistory, historyFor, receiveEvent } from './history.js';
+import { claimCopy, ensureHistory, historyFor, receiveEvent } from './history.js';
 
 const SPONSR_ORIGIN = 'https://sponsr.ru';
 const API = SPONSR_ORIGIN + '/api/v2';
@@ -52,6 +52,8 @@ function downloadLinkKey(token) {
 // The signed code is projectId-postId-copy: the copy number is part of the signature,
 // so a link cannot be bent into a sidecar for another copy of the same post.
 const DOWNLOAD_LINK = /^\/epub\/([1-9]\d{0,14}-[1-9]\d{0,14}-[1-9]\d{0,8})\/(\d{10})\/([a-f0-9]{64})\/[^/]+\.epub(\.meta\.json)?$/;
+// The largest copy number DOWNLOAD_LINK and the event parser accept.
+const MAX_COPY = 999_999_999;
 
 function downloadLinkMessage(code, expires) {
   return encoder.encode(`sponsr-epub:${code}:${expires}`);
@@ -287,8 +289,10 @@ async function pageHistory(db, posts) {
   }
   for (const key of keys) {
     const state = history?.get(key);
-    // Fail closed: without a known copy number the file name and its sidecar cannot be issued.
-    if (!STATUSES.has(state?.status) || !Number.isSafeInteger(state.copy) || state.copy < 1) {
+    // Fail closed: without a known copy number the file name and its sidecar cannot be issued,
+    // and a copy beyond MAX_COPY would yield a link the bridge itself refuses.
+    if (!STATUSES.has(state?.status) || !Number.isSafeInteger(state.copy) || state.copy < 1
+      || state.copy > MAX_COPY) {
       throw new ServiceError('HISTORY_UNAVAILABLE', 503);
     }
   }
@@ -377,7 +381,19 @@ async function acceptEvent(request, env) {
   }
 }
 
-async function downloadPost(projectId, postId, context) {
+// A signed link serves its book once: the claim retires the copy and moves the catalog on to the next one,
+// so a stale link cannot hand out a second file that would share the code of the first.
+async function claimDownload(db, code) {
+  let claimed;
+  try {
+    claimed = await claimCopy(db, code);
+  } catch {
+    throw new ServiceError('HISTORY_UNAVAILABLE', 503);
+  }
+  if (claimed !== true) throw new ServiceError('BAD_LINK', 403);
+}
+
+async function buildPost(projectId, postId, context) {
   const params = new URLSearchParams({ project_id: projectId, text: 'true', withFiles: 'true' });
   const data = await getSponsr('/content/posts/' + postId + '?' + params, context, true);
   const post = listFrom(data).map(entry => readPost(entry))
@@ -401,6 +417,10 @@ async function downloadPost(projectId, postId, context) {
   }
   if (bytes === null) throw new ServiceError('EMPTY_POST', 422);
   if (!(bytes instanceof Uint8Array)) throw new ServiceError('EPUB_FAILED', 500);
+  return bytes;
+}
+
+function epubResponse(bytes, postId) {
   return new Response(bytes, {
     headers: {
       'Content-Type': 'application/epub+zip',
@@ -439,13 +459,19 @@ async function route(request, env, url) {
   if (!configured) return failure('NOT_CONFIGURED', 503);
   const context = requestContext(configured);
   if (link) {
+    // Checked before Sponsr is asked: without D1 the book could never be claimed.
+    if (!env.DB) throw new ServiceError('HISTORY_UNAVAILABLE', 503);
     const [projectId, postId] = link[1].split('-');
-    return downloadPost(projectId, postId, context);
+    // Claim only a book that is ready: a failed build must leave the link usable for a retry.
+    const bytes = await buildPost(projectId, postId, context);
+    await claimDownload(env.DB, link[1]);
+    return epubResponse(bytes, postId);
   }
   if (url.pathname === '/lists') return listSubscriptions(context, env);
   if (url.pathname === '/posts') return listPosts(url, context, env);
+  // The bearer endpoint carries no copy, so it never touches history.
   const entry = url.pathname.match(/^\/posts\/([1-9]\d{0,14})-([1-9]\d{0,14})\.epub$/);
-  if (entry) return downloadPost(entry[1], entry[2], context);
+  if (entry) return epubResponse(await buildPost(entry[1], entry[2], context), entry[2]);
   return failure('NOT_FOUND', 404);
 }
 

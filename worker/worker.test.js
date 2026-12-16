@@ -195,9 +195,6 @@ test('CrossPoint can browse the catalog and download a text EPUB through the bri
   assert.equal(part.author, '16.12 · Аналитика');
   const link = new URL(encodeURIComponent(part.files[0]), part.base);
   const download = (url) => worker.fetch(new Request(url), env);
-  const signedResponse = await download(link);
-  assert.equal(signedResponse.status, 200);
-  assert.equal(signedResponse.headers.get('Content-Type'), 'application/epub+zip');
   for (const forged of ['/8-12-1/', '/8-11-2/', '/9-11-1/']) {
     const tampered = await download(link.href.replace('/8-11-1/', forged));
     assert.equal(tampered.status, 403, forged);
@@ -207,7 +204,16 @@ test('CrossPoint can browse the catalog and download a text EPUB through the bri
   const clock = t.mock.method(Date, 'now', () => expires * 1000);
   assert.equal((await download(link)).status, 403);
   clock.mock.restore();
+  const signedResponse = await download(link);
+  assert.equal(signedResponse.status, 200);
+  assert.equal(signedResponse.headers.get('Content-Type'), 'application/epub+zip');
+  // The link served its copy; the same link cannot serve it again.
+  const stale = await download(link);
+  assert.equal(stale.status, 403);
+  assert.equal(await code(stale), 'BAD_LINK');
 
+  // The bearer endpoint has no copy to claim, so it serves the same post any number of times.
+  assert.equal((await request('/posts/8-11.epub')).status, 200);
   const response = await request('/posts/8-11.epub');
   assert.equal(response.status, 200);
   assert.equal(response.headers.get('Content-Type'), 'application/epub+zip');
@@ -230,6 +236,12 @@ test('CrossPoint can browse the catalog and download a text EPUB through the bri
     assert.equal(image.cookie, null);
   }
 
+  // A claimed post is offered under its next copy, and that link is fresh again.
+  const again = (await (await request('/posts?project=8&page=2&limit=10&layout=project')).json()).posts[0];
+  assert.deepEqual(again.files, withMeta('2026-12-16 Статья [11-2].epub'));
+  const fresh = new URL(encodeURIComponent(again.files[0]), again.base);
+
+  // A book that cannot be built claims nothing, even through a stale link: the build comes first.
   articleResponse = { ...article, id: 12 };
   assert.equal((await download(link)).status, 502);
   articleResponse = { ...article, project_id: 9 };
@@ -247,7 +259,7 @@ test('CrossPoint can browse the catalog and download a text EPUB through the bri
   articleResponse = { ...article, text: { text: '  ' } };
   assert.equal(await code(await download(link)), 'EMPTY_POST');
   articleResponse = { ...article, text: { text: '<script>bad()</script>' } };
-  const empty = await download(link);
+  const empty = await download(fresh);
   assert.equal(empty.status, 422);
   assert.equal(await code(empty), 'EMPTY_POST');
 
@@ -257,7 +269,8 @@ test('CrossPoint can browse the catalog and download a text EPUB through the bri
     post_id: 11, project_id: 8, post_title: 'Старая &amp; форма',
     post_date: '2026-12-16 09:30:00', post_text: '<p>Текст старой формы</p>',
   };
-  const legacyPost = await download(link);
+  // The failed build above left the fresh link usable.
+  const legacyPost = await download(fresh);
   assert.equal(legacyPost.status, 200);
   const legacyBook = readEpub(new Uint8Array(await legacyPost.arrayBuffer()));
   assert.match(legacyBook.opf, /<dc:title[^>]*>Старая &amp; форма<\/dc:title>/);
@@ -910,6 +923,10 @@ test('history from reader events moves posts between the lists and marks them in
   assert.deepEqual(first.files, withMeta('2026-12-16 Первый [11-1].epub'));
   assert.deepEqual(second.files, withMeta('2026-12-15 Второй [12-1].epub'));
 
+  for (const entry of [first, second]) {
+    const epub = await worker.fetch(new Request(entry.base + encodeURIComponent(entry.files[0])), env);
+    assert.equal(epub.status, 200);
+  }
   // The reader confirms both downloads; the bridge needs neither SESS nor the meta template expanded.
   const noSession = { DB: env.DB, BRIDGE_TOKEN: env.BRIDGE_TOKEN };
   const saved11 = '/sponsr/marahovsky/' + first.files[0];
@@ -931,14 +948,14 @@ test('history from reader events moves posts between the lists and marks them in
   ]);
   // The mark lives in the second line only, never in the title or the file name.
   assert.equal(all[0].title, 'Первый');
-  assert.deepEqual(all[0].files, first.files);
-  // A read post offers a new copy for rereading; the downloaded one keeps its name.
+  // A new download always uses a fresh name, even before the first copy is finished.
+  assert.deepEqual(all[0].files, withMeta('2026-12-16 Первый [11-2].epub'));
   assert.deepEqual(all[1].files, withMeta('2026-12-15 Второй [12-2].epub'));
   // The status lists need no mark: the list itself is the status.
   const readRow = (await list('read'))[1];
   assert.equal(readRow.author, '15.12 · Второй проект');
   assert.deepEqual(readRow.files, all[1].files);
-  assert.deepEqual((await list('downloaded'))[0].files, first.files);
+  assert.deepEqual((await list('downloaded'))[0].files, all[0].files);
 });
 
 test('the reader can fetch the sidecar of a listed copy through its signed link', async (t) => {
@@ -1023,12 +1040,15 @@ test('history problems stop the catalog with HISTORY_UNAVAILABLE instead of show
   const event = await postEvent(env, { id: 'e2', path: '/sponsr/x/a [11-1].epub' });
   assert.equal(event.status, 503);
 
-  // The signed EPUB link does not depend on history.
+  // The signed link must not serve a copy if D1 cannot record its issue.
   env.DB.failing = false;
   const [entry] = (await (await send(env, '/posts?project=new&layout=project')).json()).posts;
   env.DB.failing = true;
   // The settings UI uses /lists for its history check even when the schema is already cached.
   await expectUnavailable(send(env, '/lists'));
-  const book = await worker.fetch(new Request(entry.base + encodeURIComponent(entry.files[0])), env);
-  assert.equal(book.status, 200);
+  const fetchBook = () => worker.fetch(new Request(entry.base + encodeURIComponent(entry.files[0])), env);
+  await expectUnavailable(fetchBook());
+  env.DB.failing = false;
+  const responses = await Promise.all([fetchBook(), fetchBook()]);
+  assert.deepEqual(responses.map(response => response.status).sort(), [200, 403]);
 });
