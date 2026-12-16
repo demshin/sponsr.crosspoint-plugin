@@ -263,18 +263,18 @@ test('short catalog titles stay as the label shows them, quotes included', () =>
   assert.equal(catalogTitle('a'.repeat(200)), label('a'.repeat(200), 'x'));
 });
 
-test('long catalog titles are cut to a JSON-escaped UTF-8 budget of 223 bytes', () => {
-  // 288 bytes of the line are fixed by the longest path, 1 byte is kept for a C string terminator.
+test('long catalog titles are cut to a JSON-escaped UTF-8 budget of 216 bytes', () => {
+  // Allow seven more bytes for a collision suffix and one byte for the C string terminator.
   assert.equal(bytes(eventLine('', 'n'.repeat(FILENAME_BYTES))), 288);
-  assert.equal(catalogTitle('Ж'.repeat(200)), 'Ж'.repeat(111));
-  assert.equal(catalogTitle('漢'.repeat(200)), '漢'.repeat(74));
-  assert.equal(catalogTitle('📚'.repeat(200)), '📚'.repeat(55));
+  assert.equal(catalogTitle('Ж'.repeat(200)), 'Ж'.repeat(108));
+  assert.equal(catalogTitle('漢'.repeat(200)), '漢'.repeat(72));
+  assert.equal(catalogTitle('📚'.repeat(200)), '📚'.repeat(54));
   // A quote and a backslash take two bytes once escaped, a lone surrogate takes six as \udXXX.
-  assert.equal(catalogTitle('"'.repeat(200)), '"'.repeat(111));
-  assert.equal(catalogTitle('\\'.repeat(200)), '\\'.repeat(111));
-  assert.equal(catalogTitle('\uD800'.repeat(200)), '\uD800'.repeat(37));
-  // A cut right after a space leaves no dangling space: 222 + 1 bytes fit, the next letter does not.
-  assert.equal(catalogTitle('Ж'.repeat(111) + ' ' + 'Ж'.repeat(20)), 'Ж'.repeat(111));
+  assert.equal(catalogTitle('"'.repeat(200)), '"'.repeat(108));
+  assert.equal(catalogTitle('\\'.repeat(200)), '\\'.repeat(108));
+  assert.equal(catalogTitle('\uD800'.repeat(200)), '\uD800'.repeat(36));
+  // A cut right after a space leaves no dangling space: 215 + 1 bytes fit, the next letter does not.
+  assert.equal(catalogTitle('a' + 'Ж'.repeat(107) + ' ' + 'Ж'.repeat(20)), 'a' + 'Ж'.repeat(107));
 });
 
 test('a downloaded event with the longest folder and file name fits one firmware line', () => {
@@ -289,7 +289,7 @@ test('a downloaded event with the longest folder and file name fits one firmware
   for (const source of titles) {
     const title = catalogTitle(source);
     const filename = epubFilename('123456789012345', 99, source, date);
-    const line = eventLine(title, filename);
+    const line = eventLine(title, filename.replace('.epub', ' (9999).epub'));
     assert(bytes(filename) <= FILENAME_BYTES, source);
     assert(bytes(line) <= EVENT_LINE_BYTES - 1, source);
     // The cut keeps whole code points and goes no further than the label.
@@ -300,7 +300,7 @@ test('a downloaded event with the longest folder and file name fits one firmware
     const rest = Array.from(full.slice(title.length).trimStart());
     if (rest.length) {
       const longer = full.slice(0, full.length - full.slice(title.length).trimStart().length) + rest[0];
-      assert(bytes(eventLine(longer, 'n'.repeat(FILENAME_BYTES))) > EVENT_LINE_BYTES - 1, source);
+      assert(bytes(eventLine(longer, 'n'.repeat(FILENAME_BYTES) + ' (9999)')) > EVENT_LINE_BYTES - 1, source);
     }
   }
 });
@@ -309,7 +309,7 @@ test('EPUB metadata keeps the full title that the catalog row shortens', () => {
   const title = 'Ж'.repeat(300);
   const post = { postId: '11', title, author: '', projectTitle: '', html: '<p>x</p>', date: null };
   assert.equal(epubInput(post, '', '').title, title);
-  assert.equal(catalogTitle(title), 'Ж'.repeat(111));
+  assert.equal(catalogTitle(title), 'Ж'.repeat(108));
 });
 
 const SERVICE_HEAD = [{ id: 'new', title: 'Новые' }, { id: 'all', title: 'Вся лента' }];

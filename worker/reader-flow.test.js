@@ -59,7 +59,8 @@ test('reader templates can replay offline events after Read moves the book, then
     return { path, meta };
   }
 
-  const first = await download((await entries('new'))[0]);
+  const original = (await entries('new'))[0];
+  const first = await download(original);
   assert.equal((await entries('new')).length, 1, 'serving the files cannot confirm SD writes');
   const emit = (name, fields) => request(device.events[name].request, fields);
   const saved = { 'event.id': '12345678-1', 'event.path': first.path };
@@ -70,6 +71,10 @@ test('reader templates can replay offline events after Read moves the book, then
   await emit('reader.exit', finished);
   await emit('book.downloaded', saved);
   assert.equal((await entries('downloaded')).length, 0);
+  // Reusing an old row must never put the read copy back at its old path.
+  const stale = await worker.fetch(new Request(original.base + encodeURIComponent(original.files[0])), env);
+  assert.equal(stale.status, 403);
+  assert.equal((await stale.json()).code, 'BAD_LINK');
   const second = await download((await entries('read'))[0]);
   assert.notEqual(first.path, second.path);
   assert.notEqual(first.meta.sponsr_copy, second.meta.sponsr_copy);
