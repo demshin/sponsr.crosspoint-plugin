@@ -1,0 +1,74 @@
+name: Release
+
+on:
+  push:
+    # Stable versions only; tools/release.py rejects anything else as well.
+    tags:
+      - 'v[0-9]+.[0-9]+.[0-9]+'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    outputs:
+      checksums: ${{ steps.build.outputs.checksums }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: '24'
+      - run: npm --prefix worker ci --ignore-scripts
+      - run: npm --prefix worker test
+      - run: python3 -B -m unittest discover -s tools -p 'test_*.py'
+      - name: Check tag, manifests, Worker GET / and build assets
+        id: build
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          python3 -B tools/release.py check --tag "$TAG"
+          python3 -B tools/release.py build --tag "$TAG" --out dist
+          cat dist/SHA256SUMS
+          echo "checksums=$(sha256sum dist/SHA256SUMS | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
+
+  release:
+    needs: verify
+    runs-on: ubuntu-latest
+    # The only job that can write to the repository.
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: '24'
+      - run: npm --prefix worker ci --ignore-scripts
+      - name: Rebuild and compare with the verified build
+        env:
+          TAG: ${{ github.ref_name }}
+          EXPECTED: ${{ needs.verify.outputs.checksums }}
+        run: |
+          python3 -B tools/release.py build --tag "$TAG" --out dist
+          echo "$EXPECTED  dist/SHA256SUMS" | sha256sum -c -
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          mapfile -t assets < <(cut -c 67- dist/SHA256SUMS)
+          gh release create "$TAG" "${assets[@]/#/dist/}" dist/SHA256SUMS \
+            --verify-tag \
+            --title "Sponsr ${TAG#v}" \
+            --notes-file dist/release-notes.md

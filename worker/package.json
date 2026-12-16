@@ -1,0 +1,26 @@
+{
+  "name": "sponsr-crosspoint-worker",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test",
+    "wrangler": "npx --yes wrangler@4.173.1"
+  },
+  "dependencies": {
+    "fflate": "0.8.4",
+    "parse5": "7.3.0"
+  },
+  "cloudflare": {
+    "bindings": {
+      "BRIDGE_TOKEN": {
+        "description": "Ключ моста. Создай его кнопкой «Сгенерировать ключ» в настройках плагина Sponsr на ридере и вставь сюда тот же ключ."
+      },
+      "SPONSR_SESSION": {
+        "description": "Значение cookie SESS с сайта sponsr.ru после входа в браузере. Даёт доступ к аккаунту Sponsr, храни его только в секретах этого Worker."
+      },
+      "DB": {
+        "description": "База D1 для истории постов: что скачано и что прочитано. Создай новую базу, таблицы мост создаст сам."
+      }
+    }
+  }
+}

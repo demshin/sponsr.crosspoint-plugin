@@ -1,0 +1,52 @@
+name: Check plugin
+
+on:
+  # Version tags are verified and published by release.yml.
+  push:
+    branches: ['**']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: '24'
+      - run: npm --prefix worker ci
+      - run: npm --prefix worker test
+      - run: python3 -B -m unittest discover -s tools -p 'test_*.py'
+      - name: Check manifests and Worker GET /
+        run: python3 -B tools/release.py check
+
+  candidate:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          # Full history and tags let the notes decide whether the bridge changed.
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: '24'
+      - run: npm --prefix worker ci
+      - name: Build release candidate without publishing
+        run: python3 -B tools/release.py build --out dist
+      - name: Summary
+        run: |
+          {
+            echo '### Release candidate'
+            echo '```'
+            cat dist/SHA256SUMS
+            echo '```'
+            cat dist/release-notes.md
+          } >> "$GITHUB_STEP_SUMMARY"

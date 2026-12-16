@@ -1,0 +1,73 @@
+{
+  "title": "Sponsr",
+  "description": "Посты из твоих подписок Sponsr.",
+  "version": "0.5.0",
+  "config": {
+    "file": "config.json"
+  },
+  "token": {
+    "file": "config.json",
+    "path": "token"
+  },
+  "browse": {
+    "format": "json",
+    "url": "{cfg.worker_url}/posts?project={list_id_enc}&page={page}&limit={limit}&layout=project",
+    "method": "GET",
+    "headers": {
+      "Authorization": "Bearer {token}"
+    },
+    "items": "posts",
+    "fields": {
+      "title": "title",
+      "author": "author",
+      "id": "id",
+      "url": "folder"
+    },
+    "page_size": 10,
+    "lists_url": "{cfg.worker_url}/lists",
+    "lists_headers": {
+      "Authorization": "Bearer {token}"
+    },
+    "lists_items": "lists"
+  },
+  "download": {
+    "url": "{cfg.worker_url}/posts/{id}.epub",
+    "method": "GET",
+    "headers": {
+      "Authorization": "Bearer {token}"
+    },
+    "dest_dir": "/sponsr",
+    "filename": "{id} {title}.epub",
+    "bundle": {
+      "base": "base",
+      "files": "files",
+      "subdir": "{url}"
+    }
+  },
+  "events": {
+    "book.downloaded": {
+      "require_meta": "sponsr_copy",
+      "request": {
+        "method": "POST",
+        "url": "{cfg.worker_url}/events",
+        "headers": {
+          "Authorization": "Bearer {token}",
+          "Content-Type": "text/plain"
+        },
+        "body": "{event.id}\ndownload\n0\n{meta.sponsr_copy}\n{event.path}"
+      }
+    },
+    "reader.exit": {
+      "require_meta": "sponsr_copy",
+      "request": {
+        "method": "POST",
+        "url": "{cfg.worker_url}/events",
+        "headers": {
+          "Authorization": "Bearer {token}",
+          "Content-Type": "text/plain"
+        },
+        "body": "{event.id}\nexit\n{event.end_percent}\n{meta.sponsr_copy}\n{event.book}"
+      }
+    }
+  }
+}
