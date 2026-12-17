@@ -4,6 +4,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import tomllib
 import unittest
 import zipfile
 from pathlib import Path
@@ -16,7 +17,7 @@ VERSION = "1.2.3"
 PLUGIN_FILES = ["manifest.json", "device.json", "plugin.js", "README.md"]
 CAPABILITIES = ["catalog", "bundle", "epub", "images", "history"]
 NO_HISTORY = (503, json.dumps({"code": "HISTORY_UNAVAILABLE", "error": "История недоступна."}))
-WRANGLER_HEAD = 'name = "sponsr-crosspoint"\nmain = "index.js"\ncompatibility_date = "2026-12-01"\n'
+WRANGLER_HEAD = 'name = "sponsr-reader"\nmain = "index.js"\ncompatibility_date = "2026-12-01"\n'
 WRANGLER = WRANGLER_HEAD + '\n[[d1_databases]]\nbinding = "DB"\n'
 GUIDE = release.REPO_URL + "/tree/v"
 # Answers like the real bridge; SOURCE is where the version comes from.
@@ -271,6 +272,9 @@ class ReleaseTests(unittest.TestCase):
     def test_deploy_config_provisions_d1_without_account_specific_ids(self):
         cases = {
             "no binding": WRANGLER_HEAD,
+            "missing name": WRANGLER.replace('name = "sponsr-reader"\n', ""),
+            "original worker": WRANGLER.replace("sponsr-reader", release.SERVICE),
+            "fixed database name": WRANGLER + 'database_name = "existing-history"\n',
             "no main": WRANGLER.replace('main = "index.js"\n', ""),
             "main outside worker": WRANGLER.replace('"index.js"', '"../index.js"'),
             "absolute main": WRANGLER.replace('"index.js"', '"/index.js"'),
@@ -454,9 +458,16 @@ class ReleaseTests(unittest.TestCase):
 
     def test_worker_name_comes_from_wrangler_config(self):
         make_tree(self.tmp / "repo")
-        self.assertEqual(release.worker_name(self.tmp / "repo"), "sponsr-crosspoint")
-        (self.tmp / "repo/worker/wrangler.toml").write_text(WRANGLER.replace("sponsr-crosspoint", "my-bridge"))
+        self.assertEqual(release.worker_name(self.tmp / "repo"), "sponsr-reader")
+        (self.tmp / "repo/worker/wrangler.toml").write_text(WRANGLER.replace("sponsr-reader", "my-bridge"))
         self.assertEqual(release.worker_name(self.tmp / "repo"), "my-bridge")
+
+    def test_pages_template_targets_the_fresh_install(self):
+        pages = tomllib.loads((release.ROOT / "pages/wrangler.toml").read_text())
+        self.assertNotEqual(pages["name"], release.SERVICE)
+        self.assertEqual(pages["services"], [
+            {"binding": "SPONSR_WORKER", "service": release.worker_name(release.ROOT)}
+        ])
 
     @unittest.skipUnless(shutil.which("git"), "git is not installed")
     def test_pages_update_follows_changes_since_previous_stable_tag(self):
@@ -540,7 +551,7 @@ class ReleaseTests(unittest.TestCase):
         plugin = release.check_plugin(release.ROOT)
         self.assertEqual(plugin["name"], "sponsr")
         self.assertEqual(release.check_deploy_config(release.ROOT), ["BRIDGE_TOKEN", "SPONSR_SESSION"])
-        self.assertEqual(release.worker_name(release.ROOT), "sponsr-crosspoint")
+        self.assertEqual(release.worker_name(release.ROOT), "sponsr-reader")
         release.check_docs(release.ROOT, plugin)
 
 

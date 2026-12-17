@@ -55,7 +55,7 @@ REQUIRED_CAPABILITIES = ("catalog", "bundle", "epub", "images", "history")
 DB_BINDING = "DB"
 # Without database_id every account provisions its own database (Deploy button and Wrangler);
 # history.js creates the tables, so migrations would be a second source of schema.
-DB_KEYS = {"binding", "database_name"}
+DB_KEYS = {"binding"}
 # Diff headers that carry no content; anything else outside a hunk is a real change.
 DIFF_HEADERS = ("diff --git ", "index ", "--- ", "+++ ", "old mode ", "new mode ")
 PAGES_SOURCES = ("pages/public",)
@@ -213,6 +213,10 @@ def read_wrangler(root):
 
 
 def check_wrangler(config):
+    # The API identifier also names the original installation. Never deploy there by default.
+    name = config.get("name")
+    if not isinstance(name, str) or not name.strip() or name == SERVICE:
+        raise ReleaseError("Задай отдельное имя Worker для новой установки в worker/wrangler.toml.")
     # A pinned account would send every reader's deploy to the author's account.
     if "account_id" in config:
         raise ReleaseError("В worker/wrangler.toml не должно быть account_id.")
@@ -397,11 +401,9 @@ def check_bridge(reply, version):
 
 
 def worker_name(root):
-    try:
-        name = read_wrangler(root).get("name")
-    except ReleaseError:
-        return SERVICE
-    return name if isinstance(name, str) and name else SERVICE
+    config = read_wrangler(root)
+    check_wrangler(config)
+    return config["name"]
 
 
 def write_zip(path, entries):
@@ -545,7 +547,8 @@ def release_notes(version, plugin_zip, pages_zip, capabilities, worker, bridge):
         "Выбери **Plugins → Sponsr → Сгенерировать ключ**. Сохрани ключ в менеджере паролей "
         "и оставь вкладку открытой.",
         f"3. В [инструкции для {version}]({guide}#setup) нажми **Deploy to Cloudflare** "
-        f"или загрузи код вручную из `{WORKER_ASSET}`. В секретах Worker укажи "
+        f"или загрузи код вручную из `{WORKER_ASSET}`. Выбери свободное имя Worker и отдельно "
+        "проверь имя новой базы D1. В секретах Worker укажи "
         "ключ плагина в `BRIDGE_TOKEN` и значение cookie `SESS` в `SPONSR_SESSION`.",
         f"4. Проверь **Bindings** у Worker. Если привязки `{DB_BINDING}` нет, создай базу D1 "
         f"и подключи её через **Add binding** → **D1 database** с именем переменной `{DB_BINDING}`.",
@@ -568,10 +571,10 @@ def release_notes(version, plugin_zip, pages_zip, capabilities, worker, bridge):
         "",
         f"1. Скачай `{WORKER_ASSET}` и `{CHECKSUMS}` из этого выпуска. Сравни вывод "
         f"`shasum -a 256 {WORKER_ASSET}` со строкой `{WORKER_ASSET}` в `{CHECKSUMS}`.",
-        f"2. В панели Cloudflare открой **Workers & Pages**, затем Worker моста "
-        f"(по умолчанию `{worker}`) и **Bindings**. Если привязки `{DB_BINDING}` ещё нет, "
+        f"2. В панели Cloudflare открой **Workers & Pages**, затем свой прежний Worker "
+        f"и **Bindings**. Если привязки `{DB_BINDING}` ещё нет, "
         f"нажми **Add binding** → **D1 database**, укажи имя переменной `{DB_BINDING}` и выбери "
-        "отдельную базу для моста. Если базы ещё нет, сначала создай её в разделе D1 панели Cloudflare. "
+        "прежнюю базу с историей. Если базы ещё не было, сначала создай её в разделе D1 панели Cloudflare. "
         f"Уже настроенную привязку `{DB_BINDING}` не меняй. В этой базе хранится история.",
         f"3. Открой **Edit code**, замени всё содержимое главного файла текстом из `{WORKER_ASSET}` "
         f"и нажми **Deploy**. Секреты `BRIDGE_TOKEN`, `SPONSR_SESSION` и привязка `{DB_BINDING}` "
@@ -585,7 +588,7 @@ def release_notes(version, plugin_zip, pages_zip, capabilities, worker, bridge):
         "копии `worker/wrangler.toml`. Не публикуй настройки своего аккаунта.",
         "",
         f"Замени `{WORKER_NAME_PLACEHOLDER}` на имя Worker моста из **Workers & Pages** в том же "
-        f"аккаунте Cloudflare. Без `--name` Wrangler обновит Worker `{worker}` из `wrangler.toml`. "
+        f"аккаунте Cloudflare. Без `--name` Wrangler возьмёт имя `{worker}` из `wrangler.toml`. "
         "Если мост создан под другим именем, прежний адрес останется на старой версии.",
         "",
         "```sh",
