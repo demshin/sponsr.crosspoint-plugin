@@ -379,6 +379,8 @@ test('EPUB metadata falls back through author, project and Sponsr', () => {
   assert.equal(epubInput({ ...base, author: 'Автор', projectTitle: 'СНМИ' }, '', '').creator, 'Автор');
   // The post number belongs to the file name only.
   assert.equal(epubInput({ ...base, title: 'Итоги' }, '', '').title, 'Итоги');
+  assert.equal(epubInput({ ...base, projectId: '8' }, '', '', '2').identifier, 'urn:sponsr:copy:8:11:2');
+  assert.equal(epubInput({ ...base, projectId: '9' }, '', '', '2').identifier, 'urn:sponsr:copy:9:11:2');
 });
 
 test('every error code used by the bridge has a Russian text and a stable key', () => {

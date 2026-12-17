@@ -46,6 +46,7 @@
   },
   "events": {
     "book.downloaded": {
+      "connect": true,
       "require_meta": "sponsr_copy",
       "request": {
         "method": "POST",
@@ -58,6 +59,20 @@
       }
     },
     "reader.exit": {
+      "connect": true,
+      "require_meta": "sponsr_copy",
+      "request": {
+        "method": "POST",
+        "url": "{cfg.worker_url}/events",
+        "headers": {
+          "Authorization": "Bearer {token}",
+          "Content-Type": "text/plain"
+        },
+        "body": "{event.id}\nexit\n{event.end_percent}\n{meta.sponsr_copy}\n{event.book}"
+      }
+    },
+    "sleep.enter": {
+      "connect": true,
       "require_meta": "sponsr_copy",
       "request": {
         "method": "POST",

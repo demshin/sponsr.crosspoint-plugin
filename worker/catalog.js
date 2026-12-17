@@ -335,10 +335,12 @@ export function buildLists(projects) {
   return truncated ? { lists, truncated } : { lists };
 }
 
-export function epubInput(post, fallbackProjectTitle, baseUrl) {
+export function epubInput(post, fallbackProjectTitle, baseUrl, copy) {
   const project = label(post.projectTitle || fallbackProjectTitle, '', 200);
   return {
-    identifier: 'urn:sponsr:post:' + post.postId,
+    identifier: copy === undefined
+      ? 'urn:sponsr:post:' + post.postId
+      : `urn:sponsr:copy:${post.projectId}:${post.postId}:${copy}`,
     html: post.html,
     title: label(post.title, text('UNTITLED'), 300),
     creator: label(post.author, project || 'Sponsr', 200),

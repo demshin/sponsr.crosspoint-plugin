@@ -3,7 +3,7 @@
 CrossPoint.registerPlugin(async (container, api) => {
   const PLUGIN_VERSION = '0.5.0';
   const SERVICE_ID = 'sponsr-crosspoint';
-  const DOCS_URL = 'https://github.com/demshin/sponsr.crosspoint-plugin';
+  const DOCS_URL = 'https://github.com/demshin/sponsr.crosspoint-plugin/tree/v' + PLUGIN_VERSION;
   const HELP = { setup: DOCS_URL + '#setup', update: DOCS_URL + '#update', pages: DOCS_URL + '#pages' };
   const HELP_REFS = { setup: 'helpSetup', update: 'helpUpdate', pages: 'helpPages' };
   const KEY_PATTERN = /^[A-Za-z0-9._~-]{32,128}$/;
@@ -72,6 +72,8 @@ CrossPoint.registerPlugin(async (container, api) => {
   };
 
   // Stable keys let a future translation replace any string; Russian is the fallback.
+  const KEY_RECOVERY_RU = 'Если ключ потерян, сгенерируй новый, замени BRIDGE_TOKEN в том же Worker,'
+    + ' введи адрес моста заново и нажми «Проверить и сохранить».';
   const STRINGS = {
     ru: {
       title: 'Sponsr',
@@ -83,12 +85,13 @@ CrossPoint.registerPlugin(async (container, api) => {
       'key.heading': '1. Ключ моста',
       'key.hint': 'Ключ создаётся в этом браузере и остаётся в нём до проверки и сохранения. При проверке ридер передаёт'
         + ' ключ только твоему мосту, после сохранения ключ хранится на SD-карте ридера. Впиши его в секрет'
-        + ' BRIDGE_TOKEN при развёртывании моста.',
+        + ' BRIDGE_TOKEN при развёртывании моста. Сохрани копию в менеджере паролей.'
+        + ' После сохранения ни плагин, ни Cloudflare не покажут ключ.',
       'key.generate': 'Сгенерировать ключ',
       'key.label': 'Новый ключ',
       'key.copy': 'Скопировать',
       'key.generated': 'Ключ создан и подставлен в поле «Ключ моста». Скопируй его в секрет BRIDGE_TOKEN.',
-      'key.keepsSaved': 'Сохранённый ключ работает, пока ты не сохранишь новый.',
+      'key.keepsSaved': 'На ридере пока сохранён прежний ключ. После замены BRIDGE_TOKEN сохрани новый ключ и на ридере.',
       'key.addressCleared': 'Поле «Адрес моста» очищено, чтобы новый ключ не ушёл на прежний мост. Введи адрес снова:'
         + ' адрес нового моста или прежний, если ты заменил в нём BRIDGE_TOKEN.',
       'key.unavailable': 'Браузер не умеет создавать случайный ключ. Открой страницу в свежей версии Chrome, Firefox или Safari.',
@@ -104,7 +107,7 @@ CrossPoint.registerPlugin(async (container, api) => {
         + ' и отметки о прочтении старых книг.\n'
         + 'Сначала синхронизируй ридер с прежним мостом: подключи его к Wi-Fi и открой каталог Sponsr заново,'
         + ' пока сохранён прежний адрес.\n'
-        + 'Сохранённый ключ на новый адрес не отправляется.',
+        + 'Сохранённый ключ на новый адрес не отправляется. Введи ключ того же Worker вручную, даже для Pages.',
       'token.label': 'Ключ моста',
       'token.saved': 'Ключ сохранён. Оставь пустым, чтобы не менять',
       'action.save': 'Проверить и сохранить',
@@ -158,9 +161,9 @@ CrossPoint.registerPlugin(async (container, api) => {
       'error.address.path.cause': 'в адресе есть путь, параметры или имя пользователя.',
       'error.address.path.fix': 'Оставь только начало адреса, например https://sponsr-bridge.example.workers.dev.',
       'error.token.empty.cause': 'не указан ключ моста.',
-      'error.token.empty.fix': 'Вставь значение секрета BRIDGE_TOKEN или создай новый ключ кнопкой «Сгенерировать ключ».',
+      'error.token.empty.fix': 'Вставь ключ моста или создай его кнопкой «Сгенерировать ключ». ' + KEY_RECOVERY_RU,
       'error.token.newAddress.cause': 'сохранённый ключ относится к другому адресу моста.',
-      'error.token.newAddress.fix': 'Вставь ключ из секрета BRIDGE_TOKEN этого моста.',
+      'error.token.newAddress.fix': 'Вставь ключ того же Worker из менеджера паролей. ' + KEY_RECOVERY_RU,
       'error.token.invalid.cause': 'ключ должен состоять из 32–128 латинских букв, цифр и знаков . _ ~ -.',
       'error.token.invalid.fix': 'Скопируй ключ целиком, без пробелов и кавычек.',
       'error.service.unreachable.cause': 'ридер не смог связаться с мостом.',
@@ -175,10 +178,12 @@ CrossPoint.registerPlugin(async (container, api) => {
       'error.service.outdated.fix': 'Обнови мост до версии {plugin} по инструкции и повтори проверку. Ключ не отправлялся.',
       'error.catalog.unreachable.cause': 'связь с мостом прервалась при загрузке каталога.',
       'error.catalog.unreachable.fix': 'Повтори проверку.',
-      'error.NOT_CONFIGURED.cause': 'в мосте не заданы секреты BRIDGE_TOKEN и SPONSR_SESSION.',
-      'error.NOT_CONFIGURED.fix': 'Добавь оба секрета в настройках Worker в Cloudflare и повтори проверку.',
+      'error.NOT_CONFIGURED.cause': 'в мосте отсутствует или неверно задан один из секретов.',
+      'error.NOT_CONFIGURED.fix': 'Проверь оба секрета в Worker и замени значения из примера. В BRIDGE_TOKEN вставь ключ из плагина,'
+        + ' в SPONSR_SESSION — значение SESS с сайта Sponsr. Сессию вводи только в Worker.'
+        + ' Если создал новый ключ, сохрани его и на ридере.',
       'error.BAD_KEY.cause': 'мост не принял ключ.',
-      'error.BAD_KEY.fix': 'Проверь, что ключ совпадает с секретом BRIDGE_TOKEN в Cloudflare, без пробелов.',
+      'error.BAD_KEY.fix': 'Вставь ключ моста целиком, без пробелов. ' + KEY_RECOVERY_RU,
       'error.SESSION_REJECTED.cause': 'Sponsr не принял сессию: она истекла или ты вышел из аккаунта.',
       'error.SESSION_REJECTED.fix': 'Войди на sponsr.ru, скопируй новое значение SESS и замени секрет SPONSR_SESSION в том же Worker.',
       'error.RATE_LIMITED.cause': 'Sponsr временно ограничил частоту запросов.',
