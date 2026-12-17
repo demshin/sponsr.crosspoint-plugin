@@ -313,7 +313,8 @@ def check_docs(root, plugin):
     missing = [anchor for anchor in HELP_ANCHORS if anchor not in anchors]
     if missing:
         raise ReleaseError(f"В README.md нет якорей {', '.join('#' + a for a in missing)} для справки плагина.")
-    deploy = f"{DEPLOY_URL}{REPO_URL}/tree/v{version}/{WORKER_DIR}"
+    # Cloudflare resolves the worker subdirectory on a branch but rejected the same commit by tag.
+    deploy = f"{DEPLOY_URL}{REPO_URL}/tree/release-{version}/{WORKER_DIR}"
     buttons = re.findall(re.escape(DEPLOY_URL) + r"[^)\s\"'>]*", readme)
     if not buttons or any(button != deploy for button in buttons):
         raise ReleaseError(f"Кнопка Deploy в README.md должна вести на {deploy}.")

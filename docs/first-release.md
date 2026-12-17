@@ -37,29 +37,27 @@
    контрольные суммы и текст выпуска из Summary задачи `candidate` с локальной
    сборкой. Записать проверенный SHA в протокол.
 
-### 2. Проверить Deploy на временном теге
+### 2. Проверить Deploy на ветке выпуска
 
-Кнопка в README и справка плагина указывают на будущий тег `v0.5.0`.
-Для проверки установки использовать отдельный тег `preview-050`. Он виден
-публично, но не запускает [release.yml](../.github/workflows/release.yml).
+На коммите `efbb80a` Cloudflare отклонил ссылку на `preview-050/worker`
+с ошибкой разбора Wrangler, а из ветки открыл форму. Поэтому кнопка в README
+использует ветку `release-0.5.0`. Справка плагина остаётся на теге `v0.5.0`.
+После публикации сохранять ветку и тег на одном коммите.
 
-1. Убедиться, что `HEAD` совпадает с проверенным коммитом, а имя тега свободно.
-   После согласования отправки временного тега выполнить в корне проекта
+1. Проверить, что имя ветки свободно и CI прошёл на текущем коммите.
 
    ```sh
    PREVIEW_SHA=$(git rev-parse HEAD)
-   git tag preview-050 "$PREVIEW_SHA"
-   git push origin refs/tags/preview-050
+   git push origin "$PREVIEW_SHA:refs/heads/release-0.5.0"
    ```
 
-2. На чистом тестовом аккаунте открыть [Deploy для preview-050](https://deploy.workers.cloudflare.com/?url=https://github.com/demshin/sponsr.crosspoint-plugin/tree/preview-050/worker).
+2. На чистом тестовом аккаунте открыть [Deploy для 0.5.0](https://deploy.workers.cloudflare.com/?url=https://github.com/demshin/sponsr.crosspoint-plugin/tree/release-0.5.0/worker).
    Сверить форму секретов, привязку D1 и ответ Worker. Пройти
    [проверки Cloudflare, ридера и отката](verification-0.5.0.md#что-осталось-перед-выпуском).
    Использовать файлы из `dist/preview-050/` и тестовые ресурсы.
 3. Сохранить `PREVIEW_SHA` и результаты до уборки. Если кандидат изменился,
-   повторить шаг 1 и затронутые проверки на новом коммите. Для новой проверки
-   Deploy взять свободное имя тега вне маски `vMAJOR.MINOR.PATCH` и заменить
-   его также в ссылке Deploy. Сохранить SHA последнего проверенного превью.
+   до публикации обновить ветку обычным push и повторить проверки.
+   Сверить `git ls-remote origin refs/heads/release-0.5.0` с `PREVIEW_SHA`.
 
 ### 3. Сверить кандидат и оформить репозиторий
 
