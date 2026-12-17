@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { strFromU8, unzipSync } from 'fflate';
 import worker from './index.js';
@@ -414,6 +415,77 @@ test('every bridge error carries a stable code and a Russian message without sec
   const rejection = await expectError(send(rejectedEnv, '/lists'), 502, 'SESSION_REJECTED');
   assert.match(rejection, /HTTP 403, HTML/);
   assert.match(rejection, /SPONSR_SESSION/);
+});
+
+// Signs a download link the way the bridge does, so a test can hold a valid link for any key.
+async function signedPath(key, code, suffix) {
+  const expires = Math.floor(Date.now() / 1000) + 600;
+  const encoder = new TextEncoder();
+  const hmac = await crypto.subtle.importKey('raw', encoder.encode(key), { name: 'HMAC', hash: 'SHA-256' }, false,
+    ['sign']);
+  const bytes = await crypto.subtle.sign('HMAC', hmac, encoder.encode(`sponsr-epub:${code}:${expires}`));
+  return `/epub/${code}/${expires}/${Buffer.from(bytes).toString('hex')}/x${suffix}`;
+}
+
+test('published demo values never work as the bridge key or the Sponsr session', async (t) => {
+  const calls = mockSponsr(t, { refresh: () => tokenReply('demo-access'), api: () => subscriptions() });
+  async function expectNotConfigured(pending, label) {
+    const response = await pending;
+    assert.equal(response.status, 503, label);
+    assert.equal((await response.json()).code, 'NOT_CONFIGURED', label);
+  }
+
+  // The example is read, not copied: a value changed there and not refused by the Worker fails here.
+  const example = Object.fromEntries(readFileSync(new URL('./.dev.vars.example', import.meta.url), 'utf8')
+    .split(/\r?\n/).map(line => line.match(/^(\w+)=(["']?)(.*)\2$/)).filter(Boolean)
+    .map(([, name, , value]) => [name, value]));
+  assert.ok(example.BRIDGE_TOKEN && example.SPONSR_SESSION, 'demo values in .dev.vars.example');
+  // Either demo value may land in either field, so both lists hold all of them.
+  const demoValues = [example.BRIDGE_TOKEN, example.SPONSR_SESSION, 'test-example-placeholder-000000000000000001'];
+  const pasted = value => [value, ` ${value} `, `"${value}"`, `'${value}'`, ` " ${value} " `, `SESS=${value}`,
+    ` SESS="${value}" `, `"SESS=${value}"`];
+  const demoPastes = demoValues.flatMap(pasted);
+  for (const key of [...demoPastes, '', '   ', '""', "' '"]) {
+    const db = createTestDB();
+    const env = { DB: db, BRIDGE_TOKEN: key, SPONSR_SESSION: 'demo-real-session' };
+    // The bearer matches the configured value and the links carry its valid signature: neither opens the bridge.
+    for (const path of ['/lists', '/posts?project=new&layout=project', '/posts/8-11.epub', '/nope']) {
+      await expectNotConfigured(send(env, path), `${JSON.stringify(key)} ${path}`);
+    }
+    await expectNotConfigured(postEvent(env, { id: 'demo-event', path: '/sponsr/x/a [11-1].epub' }), key);
+    // WebCrypto refuses a zero-length HMAC key, so the empty key has no signed link to try.
+    for (const suffix of key ? ['.epub', '.epub.meta.json'] : []) {
+      await expectNotConfigured(send(env, await signedPath(key, '8-11-1', suffix), null), key + suffix);
+    }
+    // The health check stays open whatever the secrets are.
+    assert.equal((await send(env, '/', null)).status, 200);
+    assert.equal(db.stats.queries, 0);
+  }
+  assert.equal(calls.mock.mock.callCount(), 0);
+
+  // Real keys that merely resemble the demo ones keep working, signed links included.
+  for (const key of ['example-bridge-key-0123456789abcdef', 'test-example-placeholder-000000000000000002']) {
+    const env = { DB: createTestDB(), BRIDGE_TOKEN: key, SPONSR_SESSION: 'demo-real-session' };
+    assert.equal((await send(env, '/lists')).status, 200, key);
+    const sidecar = await send(env, await signedPath(key, '8-11-1', '.epub.meta.json'), null);
+    assert.equal(await sidecar.text(), '{"sponsr_copy":"8-11-1"}', key);
+  }
+
+  const realKey = 'demo-bridge-key-0123456789abcdef';
+  for (const session of [...demoPastes, '   ']) {
+    const env = { DB: createTestDB(), BRIDGE_TOKEN: realKey, SPONSR_SESSION: session };
+    const before = calls.mock.mock.callCount();
+    await expectNotConfigured(send(env, '/lists'), session);
+    await expectNotConfigured(send(env, '/posts/8-11.epub'), session);
+    assert.equal(calls.mock.mock.callCount(), before, session);
+    // Events and sidecars never needed the session, so a demo one does not block them.
+    assert.equal((await postEvent(env, { id: 'demo-sync', path: '/sponsr/x/a [11-1].epub' })).status, 204);
+    const sidecar = await send(env, await signedPath(realKey, '8-11-1', '.epub.meta.json'), null);
+    assert.equal(sidecar.status, 200, session);
+  }
+  const resembling = { DB: createTestDB(), BRIDGE_TOKEN: realKey, SPONSR_SESSION: 'example-sess-cookie-2' };
+  assert.equal((await send(resembling, '/lists')).status, 200);
+  assert.equal(calls.refresh.at(-1), 'SESS=example-sess-cookie-2');
 });
 
 test('a rotated SESS is reused, deletion markers are ignored and a revoked rotation falls back', async (t) => {

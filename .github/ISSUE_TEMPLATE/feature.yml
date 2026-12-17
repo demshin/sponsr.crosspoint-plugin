@@ -1,0 +1,37 @@
+name: Предложение
+description: Идея новой возможности или изменения в плагине, мосте или инструкции.
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Issue видят все.** Не вставляй значение `SESS` и `SPONSR_SESSION`, ключ моста `BRIDGE_TOKEN`, адрес своего Worker или Pages и ссылки на EPUB с подписью. Для примера используй вымышленные значения.
+  - type: textarea
+    id: goal
+    attributes:
+      label: Что хочешь сделать
+      description: Опиши задачу читателя. Например, найти статью проекта за прошлый месяц.
+    validations:
+      required: true
+  - type: textarea
+    id: now
+    attributes:
+      label: Как получается сейчас
+      description: Что мешает и как ты обходишься без этой возможности.
+  - type: textarea
+    id: idea
+    attributes:
+      label: Возможное решение
+      description: Как это могло бы выглядеть на ридере или в веб-настройках. Можно оставить пустым.
+  - type: input
+    id: versions
+    attributes:
+      label: Версии плагина и CrossPoint
+      placeholder: Плагин 0.5.0, CrossPoint 2.1.0
+  - type: checkboxes
+    id: secrets
+    attributes:
+      label: Перед отправкой
+      options:
+        - label: В тексте и на скриншотах нет `SESS`, ключа моста, адреса моста и ссылок на EPUB.
+          required: true

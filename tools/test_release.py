@@ -16,7 +16,38 @@ VERSION = "1.2.3"
 PLUGIN_FILES = ["manifest.json", "device.json", "plugin.js", "README.md"]
 CAPABILITIES = ["catalog", "bundle", "epub", "images", "history"]
 NO_HISTORY = (503, json.dumps({"code": "HISTORY_UNAVAILABLE", "error": "История недоступна."}))
-WRANGLER = 'name = "sponsr-crosspoint"\nmain = "index.js"\n\n[[d1_databases]]\nbinding = "DB"\n'
+WRANGLER_HEAD = 'name = "sponsr-crosspoint"\nmain = "index.js"\ncompatibility_date = "2026-12-01"\n'
+WRANGLER = WRANGLER_HEAD + '\n[[d1_databases]]\nbinding = "DB"\n'
+GUIDE = release.REPO_URL + "/tree/v"
+# Answers like the real bridge; SOURCE is where the version comes from.
+STANDALONE_WORKER = (
+    "import { version } from 'SOURCE';\n"
+    "export default { async fetch(request, env) {\n"
+    "  const path = new URL(request.url).pathname;\n"
+    "  if (path === '/') return Response.json({ service: 'sponsr-crosspoint', version,\n"
+    "    capabilities: ['catalog', 'bundle', 'epub', 'images', 'history'] });\n"
+    "  if (path === '/lists' && !env.DB) return Response.json({ code: 'HISTORY_UNAVAILABLE' }, { status: 503 });\n"
+    "  return new Response('', { status: 404 });\n"
+    "} };\n"
+)
+
+
+def root_readme(version):
+    return (
+        "# Sponsr\n\n"
+        # Headings differ from the ids, so each id is found only through its <a> tag.
+        '<a id="setup"></a>\n## Первая установка\n\n'
+        "[![Deploy](https://deploy.workers.cloudflare.com/button)]"
+        f"(https://deploy.workers.cloudflare.com/?url={GUIDE}{version}/worker)\n\n"
+        f"Download `sponsr.crosspoint-plugin-{version}.zip`. Without workers.dev use [Pages](#pages).\n"
+        "Bind the [history database](#база-для-истории).\n\n"
+        "### База для истории\n\n"
+        '<a id="pages"></a>\n## Если workers.dev недоступен\n\n'
+        f"Upload `sponsr-pages-{version}.zip`.\n\n"
+        '<a id="update"></a>\n## Обновление\n\n'
+        "```sh\n# not a heading\n```\n\n"
+        "[License](LICENSE)\n"
+    )
 
 
 def service(version=VERSION, capabilities=CAPABILITIES):
@@ -63,15 +94,17 @@ def make_tree(root, version=VERSION, device_version=None, files=None, **manifest
     (plugin / "manifest.json").write_text(json.dumps(manifest))
     (plugin / "device.json").write_text(json.dumps({"version": device_version or version}))
     (plugin / "plugin.js").write_text("// plugin\n")
-    (plugin / "README.md").write_text("readme\n")
+    (plugin / "README.md").write_text(f"[Setup]({GUIDE}{version}#setup)\n")
     # Runtime settings of the reader must never reach the archive.
     (plugin / "config.json").write_text('{"token":"test-secret"}')
+    (root / "README.md").write_text(root_readme(version))
+    (root / "LICENSE").write_text("license\n")
     (root / "pages/public").mkdir(parents=True)
     (root / "pages/public/_worker.js").write_text("export default {};\n")
     (root / "worker").mkdir()
     (root / "worker/index.js").write_text("// worker v1\n")
     (root / "worker/wrangler.toml").write_text(WRANGLER)
-    (root / "worker/package.json").write_text(json.dumps({"cloudflare": {"bindings": {
+    (root / "worker/package.json").write_text(json.dumps({"type": "module", "cloudflare": {"bindings": {
         "BRIDGE_TOKEN": {"description": "Bridge key."},
         "SPONSR_SESSION": {"description": "SESS cookie."},
         "DB": {"description": "Post history."},
@@ -227,7 +260,7 @@ class ReleaseTests(unittest.TestCase):
         make_tree(self.tmp / "repo")
         self.assertEqual(release.check_deploy_config(self.tmp / "repo"), ["BRIDGE_TOKEN", "SPONSR_SESSION"])
         (self.tmp / "repo/worker/.dev.vars.example").write_text(
-            'BRIDGE_TOKEN="0123456789abcdef"\nSPONSR_SESSION="example-sess"\n'
+            'BRIDGE_TOKEN="invalid"\nSPONSR_SESSION="example-sess"\n'
         )
         with self.assertRaisesRegex(release.ReleaseError, "фиктивное"):
             release.check_deploy_config(self.tmp / "repo")
@@ -237,7 +270,14 @@ class ReleaseTests(unittest.TestCase):
 
     def test_deploy_config_provisions_d1_without_account_specific_ids(self):
         cases = {
-            "no binding": 'name = "sponsr-crosspoint"\nmain = "index.js"\n',
+            "no binding": WRANGLER_HEAD,
+            "no main": WRANGLER.replace('main = "index.js"\n', ""),
+            "main outside worker": WRANGLER.replace('"index.js"', '"../index.js"'),
+            "absolute main": WRANGLER.replace('"index.js"', '"/index.js"'),
+            "missing main": WRANGLER.replace('"index.js"', '"src/index.js"'),
+            # Wrangler refuses to deploy without a compatibility date.
+            "no compatibility date": WRANGLER.replace('compatibility_date = "2026-12-01"\n', ""),
+            "compatibility date as toml date": WRANGLER.replace('"2026-12-01"', "2026-12-01"),
             "other binding": WRANGLER.replace('"DB"', '"HISTORY"'),
             "two databases": WRANGLER + '\n[[d1_databases]]\nbinding = "OTHER"\n',
             # A fixed ID points every reader at the author's database and blocks provisioning.
@@ -263,20 +303,43 @@ class ReleaseTests(unittest.TestCase):
         with self.assertRaisesRegex(release.ReleaseError, "DB"):
             release.check_deploy_config(root)
 
-    def test_release_notes_require_paired_update_with_d1(self):
+    def test_first_release_starts_with_plugin_and_key_before_worker(self):
         make_tree(self.tmp / "repo")
         result = self.build(self.tmp / "repo", self.tmp / "dist", tag="v1.2.3")
         notes = result["notes"].read_text()
-        self.assertIn("Обнови мост и плагин до 1.2.3 вместе", notes)
+        self.assertNotIn("предыдущего выпуска", notes)
+        setup, update = notes.split("\n## Обновление\n")
+        guide = "https://github.com/demshin/sponsr.crosspoint-plugin/tree/v1.2.3"
+        self.assertIn(guide + "#setup", setup)
+        self.assertIn(guide + "#pages", setup)
+        self.assertIn("sponsr.crosspoint-plugin-1.2.3.zip", setup)
+        self.assertIn("sponsr-pages-1.2.3.zip", setup)
+        self.assertIn("sponsr-worker.js", setup)
+        self.assertIn("BRIDGE_TOKEN", setup)
+        self.assertIn("SPONSR_SESSION", setup)
+        self.assertIn("Если привязки `DB` нет", setup)
+        self.assertIn("Сохрани ключ в менеджере паролей", setup)
+        actions = ["Установи плагин", "Сгенерировать ключ", "Deploy to Cloudflare",
+                   "**Add binding** → **D1 database**", "Проверить и сохранить"]
+        positions = [setup.index(action) for action in actions]
+        self.assertEqual(positions, sorted(positions))
+        self.assertIn("тестовой сборкой", update)
+        self.assertIn("Обнови мост и плагин до 1.2.3 вместе", update)
+
+    def test_release_notes_require_paired_update_with_d1(self):
+        notes = release.release_notes(VERSION, "sponsr.crosspoint-plugin-1.2.3.zip", "pages.zip",
+                                      CAPABILITIES, "sponsr-crosspoint",
+                                      {"previous": "v1.2.2", "pages_changed": True})
         self.assertIn("Смешанные версии не поддерживаются", notes)
+        _, notes = notes.split("\n## Обновление\n")
+        self.assertIn("из предыдущего выпуска", notes)
+        self.assertIn("Обнови мост и плагин до 1.2.3 вместе", notes)
         self.assertNotIn("независимо", notes)
         self.assertNotIn("**Нет.**", notes)
         self.assertIn("sponsr-worker.js", notes)
         self.assertIn('"version":"1.2.3"', notes)
         self.assertIn("sponsr.crosspoint-plugin-1.2.3.zip", notes)
         self.assertIn("/.crosspoint/plugins/", notes)
-        # First deploy: the Deploy button creates the database, tables need no SQL.
-        self.assertIn("Deploy to Cloudflare", notes)
         self.assertIn("SQL", notes)
         # Existing bridge in the browser: the binding has to be added before the new code.
         self.assertIn("**Add binding** → **D1 database**", notes)
@@ -285,11 +348,12 @@ class ReleaseTests(unittest.TestCase):
         # A bridge created under another name must not be missed by the default from wrangler.toml.
         deploys = [line for line in notes.splitlines() if "wrangler -- deploy" in line]
         self.assertEqual(deploys, ["npm run wrangler -- deploy --keep-vars --name <имя-worker>"])
+        self.assertIn("npm ci\nnpm run wrangler -- login\n" + deploys[0], notes)
         self.assertIn("Замени `<имя-worker>` на имя Worker моста", notes)
         self.assertIn("database_id", notes)
         self.assertIn("events.jsonl", notes)
         # The plugin is updated right after the bridge, in the same pass.
-        self.assertLess(notes.index("## Мост"), notes.index("## Плагин"))
+        self.assertLess(notes.index("\n### Мост\n"), notes.index("\n### Плагин\n"))
 
     def test_release_notes_cover_pages_changes(self):
         changed = release.release_notes(VERSION, "plugin.zip", "pages.zip", CAPABILITIES, "sponsr-crosspoint",
@@ -298,6 +362,95 @@ class ReleaseTests(unittest.TestCase):
         unchanged = release.release_notes(VERSION, "plugin.zip", "pages.zip", CAPABILITIES, "sponsr-crosspoint",
                                           {"previous": "v1.2.2", "pages_changed": False})
         self.assertIn("Обновлять проект Pages не нужно", unchanged)
+
+    def test_worker_is_probed_from_a_copy_without_local_secrets(self):
+        root = self.tmp / "repo"
+        make_tree(root)
+        (root / "worker/.dev.vars").write_text("BRIDGE_TOKEN=test-secret\n")
+        (root / "worker/.wrangler/state").mkdir(parents=True)
+        seen = {}
+
+        def probe(module):
+            seen["module"] = module
+            seen["names"] = sorted(path.name for path in module.parent.iterdir())
+            return reply()
+
+        self.assertEqual(release.probe_standalone(root, probe), reply())
+        folder = seen["module"].parent
+        self.assertEqual((folder.name, seen["module"].name), ("worker", "index.js"))
+        self.assertFalse(folder.is_relative_to(root))
+        self.assertIn(".dev.vars.example", seen["names"])
+        self.assertNotIn(".dev.vars", seen["names"])
+        self.assertNotIn(".wrangler", seen["names"])
+        self.assertFalse(folder.exists())
+
+    @unittest.skipUnless(shutil.which("node"), "node is not installed")
+    def test_worker_runs_without_the_rest_of_the_repository(self):
+        # The Deploy button clones only worker/, so code and packages outside it are missing there.
+        cases = [
+            ("local module", "./version.js", False),
+            ("own package", "bridge-version", False),
+            ("repository module", "../version.js", True),
+            ("repository package", "bridge-version", True),
+        ]
+        for case, source, outside in cases:
+            root = self.tmp / case.replace(" ", "-")
+            make_tree(root)
+            base = root if outside else root / "worker"
+            (base / "version.js").write_text(f"export const version = '{VERSION}';\n")
+            package = base / "node_modules/bridge-version"
+            package.mkdir(parents=True)
+            (package / "package.json").write_text(
+                json.dumps({"name": "bridge-version", "type": "module", "exports": "./index.js"})
+            )
+            (package / "index.js").write_text(f"export const version = '{VERSION}';\n")
+            (root / "worker/index.js").write_text(STANDALONE_WORKER.replace("SOURCE", source))
+            # In place every case starts, so only the copy tells them apart.
+            self.assertEqual(release.check_bridge(release.probe_service(root / "worker/index.js"), VERSION),
+                             CAPABILITIES, case)
+            if outside:
+                with self.assertRaisesRegex(release.ReleaseError, "только его", msg=case):
+                    release.probe_standalone(root, release.probe_service)
+            else:
+                self.assertEqual(release.check_bridge(release.probe_standalone(root, release.probe_service), VERSION),
+                                 CAPABILITIES, case)
+
+    def test_docs_point_to_this_release_and_existing_anchors(self):
+        make_tree(self.tmp / "repo")
+        release.check_docs(self.tmp / "repo", release.check_plugin(self.tmp / "repo"))
+        readme = root_readme(VERSION)
+        button = GUIDE + VERSION + "/worker"
+        plugin_readme = "sponsr.crosspoint-plugin/README.md"
+        cases = {
+            "missing help anchor": ("README.md", readme.replace('<a id="update"></a>\n', "")),
+            "no deploy button": ("README.md", readme.replace(release.DEPLOY_URL, "https://example.invalid/?url=")),
+            "deploy button from an old tag": ("README.md", readme.replace(button, GUIDE + "1.2.2/worker")),
+            "deploy button for the whole repository": ("README.md", readme.replace(button, GUIDE + VERSION)),
+            "second deploy button": ("README.md", readme + f"\n[Deploy]({release.DEPLOY_URL}{GUIDE}1.2.2/worker)\n"),
+            "broken local anchor": ("README.md", readme + "\n[Help](#missing)\n"),
+            "anchor from a code block": ("README.md", readme + "\n[Help](#not-a-heading)\n"),
+            "missing file": ("README.md", readme + "\n[Docs](docs/missing.md)\n"),
+            "old plugin archive": ("README.md", readme.replace("plugin-1.2.3.zip", "plugin-1.2.2.zip")),
+            "old pages archive": ("README.md", readme.replace("pages-1.2.3.zip", "pages-1.2.2.zip")),
+            "help from an old tag": (plugin_readme, f"[Setup]({GUIDE}1.2.2#setup)\n"),
+            "help to a missing anchor": (plugin_readme, f"[Setup]({GUIDE}{VERSION}#install)\n"),
+            # The plugin archive travels without the repository.
+            "relative help link": (plugin_readme, "[Setup](../README.md#setup)\n"),
+            "fragment-only help link": (plugin_readme, "[Setup](#setup)\n"),
+            "plugin.js from an old tag": ("sponsr.crosspoint-plugin/plugin.js", f"const DOCS = '{GUIDE}1.2.2#update';\n"),
+        }
+        for case, (name, text) in cases.items():
+            root = self.tmp / case.replace(" ", "-")
+            make_tree(root)
+            (root / name).write_text(text)
+            with self.assertRaises(release.ReleaseError, msg=case):
+                release.check_docs(root, release.check_plugin(root))
+
+        root = self.tmp / "no-readme"
+        make_tree(root)
+        (root / "README.md").unlink()
+        with self.assertRaisesRegex(release.ReleaseError, "README.md"):
+            self.build(root, self.tmp / "dist")
 
     def test_worker_name_comes_from_wrangler_config(self):
         make_tree(self.tmp / "repo")
@@ -388,6 +541,7 @@ class ReleaseTests(unittest.TestCase):
         self.assertEqual(plugin["name"], "sponsr")
         self.assertEqual(release.check_deploy_config(release.ROOT), ["BRIDGE_TOKEN", "SPONSR_SESSION"])
         self.assertEqual(release.worker_name(release.ROOT), "sponsr-crosspoint")
+        release.check_docs(release.ROOT, plugin)
 
 
 if __name__ == "__main__":

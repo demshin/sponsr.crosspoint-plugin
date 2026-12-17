@@ -1,0 +1,60 @@
+name: Ошибка
+description: Плагин, мост или EPUB работают не так, как описано в README.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Issue видят все.** Не вставляй значение `SESS` и `SPONSR_SESSION`, ключ моста `BRIDGE_TOKEN`, адрес своего Worker или Pages, ссылки на EPUB с подписью, содержимое `config.json` и `events.jsonl`. Замени их словом «скрыто». На скриншотах закрась те же данные и названия платных постов, если не хочешь их показывать.
+
+        Если секрет всё же попал в текст, сразу смени его. Правка issue не стирает прежний текст из истории изменений. Для ключа моста создай новый в настройках плагина и замени `BRIDGE_TOKEN` в Worker. Для сессии выйди из аккаунта на sponsr.ru, войди снова и обнови `SPONSR_SESSION`.
+  - type: input
+    id: plugin
+    attributes:
+      label: Версия плагина
+      description: Видна в веб-настройках плагина и в `manifest.json`.
+      placeholder: 0.5.0
+    validations:
+      required: true
+  - type: input
+    id: bridge
+    attributes:
+      label: Версия моста
+      description: Видна в веб-настройках плагина после проверки подключения. Адрес моста не указывай.
+      placeholder: 0.5.0
+  - type: input
+    id: firmware
+    attributes:
+      label: Ридер и версия CrossPoint
+      placeholder: X4 Pro, CrossPoint 2.1.0
+  - type: dropdown
+    id: route
+    attributes:
+      label: Как ридер подключается к мосту
+      options:
+        - workers.dev
+        - Cloudflare Pages
+        - Не знаю
+  - type: textarea
+    id: problem
+    attributes:
+      label: Что случилось
+      description: Что ты делал, что ожидал увидеть и что получилось. Текст ошибки из настроек плагина или с экрана ридера перепиши без секретов.
+      placeholder: |
+        1. Открыл Home → Plugins → Sponsr → Новые.
+        2. Выбрал пост.
+        3. Ридер показал «…».
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: Подробности
+      description: Повторяется ли ошибка, связана ли она с одним постом или проектом, есть ли рядом с EPUB файл `.epub.meta.json`, работает ли Wi-Fi.
+  - type: checkboxes
+    id: secrets
+    attributes:
+      label: Перед отправкой
+      options:
+        - label: Я убрал из текста и скриншотов `SESS`, ключ моста, адрес моста и ссылки на EPUB.
+          required: true

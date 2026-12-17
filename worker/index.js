@@ -11,6 +11,10 @@ const LINK_LIFETIME_SECONDS = 15 * 60;
 const TOKEN_LIFETIME_MS = 55 * 60_000;
 // RFC 6265 cookie-octet; anything else in SESS means a broken paste or a hostile header.
 const COOKIE_VALUE = /^[\x21\x23-\x2B\x2D-\x3A\x3C-\x5B\x5D-\x7E]{1,4096}$/;
+// Published demo values (worker/.dev.vars.example, the key on docs/images/chrome.png). Anyone who read
+// the docs knows them, so a Worker deployed with one of them counts as not configured. One set serves
+// both secrets: a demo value pasted into the wrong field is still public.
+const DEMO_VALUES = new Set(['example-bridge-key', 'example-sess-cookie', 'test-example-placeholder-000000000000000001']);
 const encoder = new TextEncoder();
 // Only settled values (token, expiry, current cookie, attempt counters) outlive a request. A pending
 // refresh belongs to the request that started it: Workers may cancel its I/O together with that request.
@@ -72,10 +76,18 @@ async function validDownloadLink(link, token) {
   return crypto.subtle.verify('HMAC', await downloadLinkKey(token), bytes, downloadLinkMessage(code, expires));
 }
 
+// A value copied from .dev.vars or DevTools may keep its quotes, the SESS= prefix and the spaces around
+// them. Only the demo and blank checks look at this bare form, the secret itself is used as given.
+function usableSecret(value) {
+  if (typeof value !== 'string') return false;
+  const bare = value.replace(/^[\s"']*(?:SESS=)?[\s"']*|[\s"']*$/g, '');
+  return bare !== '' && !DEMO_VALUES.has(bare);
+}
+
 function configuredSession(value) {
   // Readers often paste the whole "SESS=…" pair from DevTools.
   const cookie = typeof value === 'string' ? value.trim().replace(/^SESS=/, '') : '';
-  return COOKIE_VALUE.test(cookie) ? cookie : '';
+  return COOKIE_VALUE.test(cookie) && usableSecret(value) ? cookie : '';
 }
 
 function sessionState(configured) {
@@ -393,7 +405,7 @@ async function claimDownload(db, code) {
   if (claimed !== true) throw new ServiceError('BAD_LINK', 403);
 }
 
-async function buildPost(projectId, postId, context) {
+async function buildPost(projectId, postId, context, copy) {
   const params = new URLSearchParams({ project_id: projectId, text: 'true', withFiles: 'true' });
   const data = await getSponsr('/content/posts/' + postId + '?' + params, context, true);
   const post = listFrom(data).map(entry => readPost(entry))
@@ -411,7 +423,7 @@ async function buildPost(projectId, postId, context) {
   }
   let bytes;
   try {
-    bytes = await buildEpub(epubInput(post, fallbackProject, SPONSR_ORIGIN + '/'));
+    bytes = await buildEpub(epubInput(post, fallbackProject, SPONSR_ORIGIN + '/', copy));
   } catch {
     throw new ServiceError('EPUB_FAILED', 500);
   }
@@ -440,7 +452,8 @@ async function route(request, env, url) {
   }
   const method = url.pathname === '/events' ? 'POST' : 'GET';
   if (request.method !== method) return failure('METHOD_NOT_ALLOWED', 405, {}, { Allow: method });
-  if (!env.BRIDGE_TOKEN) return failure('NOT_CONFIGURED', 503);
+  // Checked before the bearer and the link signature: a demo or blank key must open neither.
+  if (!usableSecret(env.BRIDGE_TOKEN)) return failure('NOT_CONFIGURED', 503);
 
   // A signed link is the only way in without the bridge key; its HMAC is keyed by BRIDGE_TOKEN.
   const link = url.pathname.match(DOWNLOAD_LINK);
@@ -461,9 +474,9 @@ async function route(request, env, url) {
   if (link) {
     // Checked before Sponsr is asked: without D1 the book could never be claimed.
     if (!env.DB) throw new ServiceError('HISTORY_UNAVAILABLE', 503);
-    const [projectId, postId] = link[1].split('-');
+    const [projectId, postId, copy] = link[1].split('-');
     // Claim only a book that is ready: a failed build must leave the link usable for a retry.
-    const bytes = await buildPost(projectId, postId, context);
+    const bytes = await buildPost(projectId, postId, context, copy);
     await claimDownload(env.DB, link[1]);
     return epubResponse(bytes, postId);
   }

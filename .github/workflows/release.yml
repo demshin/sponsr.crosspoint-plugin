@@ -13,11 +13,16 @@ concurrency:
   group: release-${{ github.ref }}
   cancel-in-progress: false
 
+defaults:
+  run:
+    # bash -eo pipefail, so a failed check inside a pipe stops the job.
+    shell: bash
+
 jobs:
   verify:
     runs-on: ubuntu-latest
     outputs:
-      checksums: ${{ steps.build.outputs.checksums }}
+      digest: ${{ steps.files.outputs.digest }}
     steps:
       - uses: actions/checkout@v7.0.1
         with:
@@ -29,46 +34,77 @@ jobs:
       - run: npm --prefix worker ci --ignore-scripts
       - run: npm --prefix worker test
       - run: python3 -B -m unittest discover -s tools -p 'test_*.py'
-      - name: Check tag, manifests, Worker GET / and build assets
-        id: build
+      - name: Check tag, manifests, Worker GET / and build assets twice
         env:
           TAG: ${{ github.ref_name }}
         run: |
           python3 -B tools/release.py check --tag "$TAG"
           python3 -B tools/release.py build --tag "$TAG" --out dist
+          mv dist dist-first
+          # Same output path for both builds, so only nondeterminism can differ.
+          python3 -B tools/release.py build --tag "$TAG" --out dist
+          diff -r dist-first dist
           cat dist/SHA256SUMS
-          echo "checksums=$(sha256sum dist/SHA256SUMS | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
+      - name: Check and fingerprint the release files
+        id: files
+        working-directory: dist
+        env:
+          LC_ALL: C
+          TAG: ${{ github.ref_name }}
+        run: |
+          test "$(find . -mindepth 1 | wc -l)" -eq 5
+          test "$(find . -maxdepth 1 -type f | wc -l)" -eq 5
+          test -f SHA256SUMS
+          test -f release-notes.md
+          assets=("sponsr-pages-${TAG#v}.zip" sponsr-worker.js "sponsr.crosspoint-plugin-${TAG#v}.zip")
+          test "$(cut -c 67- SHA256SUMS)" = "$(printf '%s\n' "${assets[@]}")"
+          sha256sum --check --strict SHA256SUMS
+          sha256sum -- *
+          echo "digest=$(sha256sum -- * | sha256sum | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-files
+          path: dist/
+          if-no-files-found: error
 
   release:
     needs: verify
     runs-on: ubuntu-latest
-    # The only job that can write to the repository.
+    # The only job that can write to the repository. It runs no code from the repository.
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v7.0.1
+      # Without github-token and run-id the action only reads artifacts of this run.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          fetch-depth: 0
-          persist-credentials: false
-      - uses: actions/setup-node@v7.2.0
-        with:
-          node-version: '24'
-      - run: npm --prefix worker ci --ignore-scripts
-      - name: Rebuild and compare with the verified build
+          name: release-files
+          path: dist
+      - name: Check the files against the verified build
+        working-directory: dist
         env:
+          LC_ALL: C
           TAG: ${{ github.ref_name }}
-          EXPECTED: ${{ needs.verify.outputs.checksums }}
+          EXPECTED: ${{ needs.verify.outputs.digest }}
         run: |
-          python3 -B tools/release.py build --tag "$TAG" --out dist
-          echo "$EXPECTED  dist/SHA256SUMS" | sha256sum -c -
+          test "$(find . -mindepth 1 | wc -l)" -eq 5
+          test "$(find . -maxdepth 1 -type f | wc -l)" -eq 5
+          test -f SHA256SUMS
+          test -f release-notes.md
+          assets=("sponsr-pages-${TAG#v}.zip" sponsr-worker.js "sponsr.crosspoint-plugin-${TAG#v}.zip")
+          test "$(cut -c 67- SHA256SUMS)" = "$(printf '%s\n' "${assets[@]}")"
+          sha256sum --check --strict SHA256SUMS
+          sha256sum -- *
+          test -n "$EXPECTED"
+          test "$(sha256sum -- * | sha256sum | cut -d ' ' -f 1)" = "$EXPECTED"
       - name: Publish GitHub Release
+        working-directory: dist
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           TAG: ${{ github.ref_name }}
         run: |
-          mapfile -t assets < <(cut -c 67- dist/SHA256SUMS)
-          gh release create "$TAG" "${assets[@]/#/dist/}" dist/SHA256SUMS \
+          mapfile -t assets < <(cut -c 67- SHA256SUMS)
+          gh release create "$TAG" "${assets[@]}" SHA256SUMS \
             --verify-tag \
             --title "Sponsr ${TAG#v}" \
-            --notes-file dist/release-notes.md
+            --notes-file release-notes.md

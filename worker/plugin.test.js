@@ -223,15 +223,16 @@ test('the 0.5.0 bundle keeps the config, download method and folder on the reade
   assert.equal(h.elements.versions.textContent, 'Версия плагина: ' + manifest.version + '.');
 });
 
-test('only Sponsr books queue download and exit events, delivered to the bridge without Wi-Fi bring-up', () => {
-  assert.deepEqual(Object.keys(device.events).sort(), ['book.downloaded', 'reader.exit']);
+test('only Sponsr books request delivery on sleep from a catalog, home or the reader', () => {
+  assert.deepEqual(Object.keys(device.events).sort(), ['book.downloaded', 'reader.exit', 'sleep.enter']);
+  assert.deepEqual(device.events['sleep.enter'].request, device.events['reader.exit'].request);
   for (const [name, handler] of Object.entries(device.events)) {
     // The sidecar key the bridge writes into every bundle filters out other books.
     assert.equal(handler.require_meta, 'sponsr_copy', name);
-    assert.equal(handler.connect, undefined, name);
+    assert.equal(handler.connect, true, name);
     assert.equal(handler.download, undefined, name);
     assert.equal(handler.toast, undefined, name);
-    assert.deepEqual(Object.keys(handler).sort(), ['request', 'require_meta'], name);
+    assert.deepEqual(Object.keys(handler).sort(), ['connect', 'request', 'require_meta'], name);
     const { request } = handler;
     assert.equal(request.method, 'POST', name);
     assert.equal(request.url, '{cfg.worker_url}/events', name);
@@ -281,7 +282,7 @@ test('the settings page is Russian, links to the guides and cannot submit native
   assert.match(html, /^<div lang="ru" class="sponsr-cp"><style>/);
   assert.match(html, /<h2>Sponsr<\/h2>/);
   for (const anchor of ['#setup', '#update', '#pages']) {
-    assert(html.includes('href="https://github.com/demshin/sponsr.crosspoint-plugin' + anchor + '"'), anchor);
+    assert(html.includes('href="https://github.com/demshin/sponsr.crosspoint-plugin/tree/v' + manifest.version + anchor + '"'), anchor);
   }
   for (const link of html.match(/<a [^>]*>/g)) assert.match(link, /target="_blank" rel="noopener noreferrer"/);
   assert.match(html, /<form data-ref="form" method="post"[^>]*><fieldset data-ref="fields" disabled>/);
@@ -312,6 +313,8 @@ test('the form keeps its refs and action texts and is styled for narrow screens'
   }
   assert.doesNotMatch(html, /\sstyle="/);
   assert.match(html, /остаётся в нём до проверки и сохранения/);
+  assert.match(html, /Сохрани копию в менеджере паролей/);
+  assert.match(html, /ни плагин, ни Cloudflare не покажут ключ/);
   assert.match(html, /При проверке ридер передаёт ключ только твоему мосту/);
 
   const css = /<style>([^<]*)<\/style>/.exec(html)[1];
@@ -440,6 +443,7 @@ test('changing the saved address shows a warning, keeps the saved key back and n
   assert.match(text, /названия и статусы уже скачанных статей/);
   assert.match(text, /Сначала синхронизируй/);
   assert.match(text, /Сохранённый ключ на новый адрес не отправляется/);
+  assert.match(text, /ключ того же Worker вручную, даже для Pages/);
   // Typing never touches the bridge, the SD card or the event queue.
   assert.equal(h.relays.length, 0);
   assert.equal(h.fetches.length, fetched);
@@ -448,6 +452,8 @@ test('changing the saved address shows a warning, keeps the saved key back and n
   await h.fire('check', 'click');
   assert.equal(h.relays.length, 0);
   assert.match(h.details(), /другому адресу моста/);
+  assert.match(h.details(), /из менеджера паролей/);
+  assert.match(h.details(), /сгенерируй новый, замени BRIDGE_TOKEN в том же Worker, введи адрес моста заново/);
   assert.equal(warning.hidden, false);
 
   // With the key of that bridge one submit saves it, with no extra confirmation.
@@ -525,7 +531,9 @@ test('bridge errors name the stage, the cause and the fix and keep the typed set
   const cases = [
     [reply(401, { code: 'BAD_KEY', error: 'x' }), [/мост не принял ключ/, /BRIDGE_TOKEN/], 'helpSetup'],
     [reply(502, { code: 'SESSION_REJECTED', error: 'x' }), [/Sponsr не принял сессию/, /SPONSR_SESSION/], 'helpUpdate'],
-    [reply(503, { code: 'NOT_CONFIGURED', error: 'x' }), [/BRIDGE_TOKEN и SPONSR_SESSION/], 'helpSetup'],
+    [reply(503, { code: 'NOT_CONFIGURED', error: 'x' }),
+      [/замени значения из примера/, /BRIDGE_TOKEN вставь ключ из плагина/, /SPONSR_SESSION — значение SESS/,
+        /Сессию вводи только в Worker/, /новый ключ, сохрани его и на ридере/], 'helpSetup'],
     [reply(429, { code: 'RATE_LIMITED', error: 'x' }), [/Подожди несколько минут/], null],
     [reply(502, { code: 'UPSTREAM_ERROR', error: 'x' }), [/Sponsr не ответил/], null],
     [reply(502, { code: 'BAD_RESPONSE', error: 'x' }), [/неизвестном формате/], 'helpUpdate'],
@@ -866,7 +874,7 @@ test('the key generator uses the browser CSPRNG and copies on a plain-HTTP page'
 
   const replacing = await ready({ config: { worker_url: ORIGIN, token: SAVED_KEY } });
   await replacing.fire('generate', 'click');
-  assert.match(replacing.status(), /Сохранённый ключ работает, пока ты не сохранишь новый/);
+  assert.match(replacing.status(), /После замены BRIDGE_TOKEN сохрани новый ключ и на ридере/);
 });
 
 test('a new key never reaches the saved bridge through its still-filled address', async () => {
@@ -882,7 +890,7 @@ test('a new key never reaches the saved bridge through its still-filled address'
   assert.match(key, /^[A-Za-z0-9_-]{43}$/);
   assert.equal(h.elements.token.value, key);
   assert.equal(h.elements.address.value, '');
-  assert.match(h.status(), /Сохранённый ключ работает, пока ты не сохранишь новый/);
+  assert.match(h.status(), /После замены BRIDGE_TOKEN сохрани новый ключ и на ридере/);
   assert.match(h.details(), /Поле «Адрес моста» очищено/);
   assert.match(h.details(), /Введи адрес снова/);
   assert.equal(versions(), 'Версия плагина: 0.5.0.');
@@ -938,7 +946,7 @@ test('generating a key clears only an address that points at the saved bridge', 
   await typed.fire('generate', 'click');
   assert.equal(typed.elements.address.value, NEW_ORIGIN);
   assert.equal(typed.elements.versions.textContent, versions);
-  assert.match(typed.status(), /Сохранённый ключ работает/);
+  assert.match(typed.status(), /На ридере пока сохранён прежний ключ/);
   assert.equal(typed.details(), '');
   assert.equal(typed.writes.length, 0);
 

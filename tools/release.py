@@ -17,10 +17,21 @@ import tempfile
 import tomllib
 import zipfile
 from pathlib import Path
+from urllib.parse import unquote
 
 
 ROOT = Path(__file__).resolve().parent.parent
 SERVICE = "sponsr-crosspoint"
+REPO_URL = "https://github.com/demshin/sponsr.crosspoint-plugin"
+DEPLOY_URL = "https://deploy.workers.cloudflare.com/?url="
+# The Deploy button clones only this folder, so it must run on its own.
+WORKER_DIR = "worker"
+# plugin.js builds these help links at run time; the README must keep the anchors.
+HELP_ANCHORS = ("setup", "update", "pages")
+PAGES_ASSET = "sponsr-pages"
+REPO_LINK = re.compile(re.escape(REPO_URL) + r"/(?:tree|blob)/([^/#\s)\"'`>]+)([^#\s)\"'`>]*)(?:#([^\s)\"'`>]+))?")
+MARKDOWN_LINK = re.compile(r"\]\(([^)\s]+)")
+FENCE = re.compile(r"^(```|~~~).*?^\1", re.M | re.S)
 # Pinned so that local and CI bundles are byte-identical; bump deliberately.
 ESBUILD_VERSION = "0.25.5"
 WORKER_ASSET = "sponsr-worker.js"
@@ -189,7 +200,7 @@ def check_deploy_config(root):
         description = binding.get("description") if isinstance(binding, dict) else None
         if not isinstance(description, str) or not description.strip():
             raise ReleaseError(f"Нет описания cloudflare.bindings.{key} в worker/package.json.")
-    check_wrangler(read_wrangler(root))
+    worker_main(root)
     return sorted(names)
 
 
@@ -205,6 +216,13 @@ def check_wrangler(config):
     # A pinned account would send every reader's deploy to the author's account.
     if "account_id" in config:
         raise ReleaseError("В worker/wrangler.toml не должно быть account_id.")
+    main = config.get("main")
+    if not isinstance(main, str) or not main or main.startswith("/") or "\\" in main or ".." in main.split("/"):
+        raise ReleaseError("main в worker/wrangler.toml должен указывать на модуль внутри worker/.")
+    # Wrangler refuses to deploy a Worker without a compatibility date.
+    date = config.get("compatibility_date")
+    if not isinstance(date, str) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", date):
+        raise ReleaseError('В worker/wrangler.toml нужна compatibility_date строкой "ГГГГ-ММ-ДД".')
     databases = config.get("d1_databases")
     if not isinstance(databases, list) or len(databases) != 1 or not isinstance(databases[0], dict):
         raise ReleaseError(f"В worker/wrangler.toml нужна ровно одна база [[d1_databases]] с binding = {DB_BINDING!r}.")
@@ -217,6 +235,97 @@ def check_wrangler(config):
             f"У привязки {DB_BINDING} в worker/wrangler.toml лишние ключи {', '.join(extra)}: "
             "база создаётся в аккаунте читателя, таблицы создаёт мост."
         )
+
+
+def worker_main(root):
+    config = read_wrangler(root)
+    check_wrangler(config)
+    path = Path(root) / WORKER_DIR / config["main"]
+    if path.is_symlink() or not path.is_file():
+        raise ReleaseError(f"Нет модуля {config['main']} из main в worker/wrangler.toml.")
+    return config["main"]
+
+
+def skip_local_files(folder, names):
+    # Secrets and caches stay out of git, so they stay out of the copy as well.
+    return {
+        name for name in names
+        if name == ".wrangler" or name.startswith(".env")
+        or (name.startswith(".dev.vars") and name != ".dev.vars.example")
+    }
+
+
+def probe_standalone(root, probe):
+    """Probe the Worker from a copy of worker/ alone, as the Deploy button sees it."""
+    main = worker_main(root)
+    with tempfile.TemporaryDirectory() as folder:
+        copy = Path(folder) / WORKER_DIR
+        shutil.copytree(Path(root) / WORKER_DIR, copy, symlinks=True, ignore=skip_local_files)
+        try:
+            return probe(copy / main)
+        except ReleaseError as error:
+            raise ReleaseError(
+                f"Копия одного каталога worker/ не запускается, а кнопка Deploy клонирует только его. {error}"
+            ) from None
+
+
+def readme_anchors(text):
+    anchors = set(re.findall(r'<a\s+id="([^"]+)"', text))
+    # GitHub heading ids: lower case, punctuation dropped, spaces turned into hyphens.
+    for heading in re.findall(r"^#{1,6}\s+(.+?)\s*$", text, re.M):
+        anchors.add(re.sub(r"[^\w\- ]", "", heading.lower()).replace(" ", "-"))
+    return anchors
+
+
+def check_links(root, name, text, version, anchors, local):
+    """local: the file is read inside the repository; otherwise it travels alone in an archive."""
+    text = FENCE.sub("", text)
+    for ref, path, fragment in REPO_LINK.findall(text):
+        if re.match(r"v?\d", ref) and ref != f"v{version}":
+            raise ReleaseError(f"{name} ссылается на {ref}, а выпуск v{version}.")
+        if fragment and path in ("", "/") and unquote(fragment) not in anchors:
+            raise ReleaseError(f"{name} ссылается на #{fragment}, а в README.md нет такого якоря.")
+    if not name.endswith(".md"):
+        return
+    for target in MARKDOWN_LINK.findall(text):
+        if re.match(r"[a-z][a-z0-9+.-]*:", target, re.I):
+            continue
+        if not local:
+            raise ReleaseError(f"Ссылка {target} в {name} не откроется из архива. Нужен полный адрес.")
+        path, _, fragment = target.partition("#")
+        if not path and unquote(fragment) not in anchors:
+            raise ReleaseError(f"В README.md нет якоря #{fragment} для ссылки из {name}.")
+        if path and not (Path(root) / unquote(path)).exists():
+            raise ReleaseError(f"{name} ссылается на отсутствующий файл {path}.")
+
+
+def check_docs(root, plugin):
+    root, version = Path(root), plugin["version"]
+    try:
+        readme = (root / "README.md").read_text(encoding="utf-8")
+    except OSError as error:
+        raise ReleaseError(f"Не удалось прочитать README.md: {error}") from None
+    anchors = readme_anchors(FENCE.sub("", readme))
+    missing = [anchor for anchor in HELP_ANCHORS if anchor not in anchors]
+    if missing:
+        raise ReleaseError(f"В README.md нет якорей {', '.join('#' + a for a in missing)} для справки плагина.")
+    deploy = f"{DEPLOY_URL}{REPO_URL}/tree/v{version}/{WORKER_DIR}"
+    buttons = re.findall(re.escape(DEPLOY_URL) + r"[^)\s\"'>]*", readme)
+    if not buttons or any(button != deploy for button in buttons):
+        raise ReleaseError(f"Кнопка Deploy в README.md должна вести на {deploy}.")
+
+    texts = [("README.md", readme, True)]
+    for member in plugin["files"]:
+        try:
+            texts.append((f"{plugin['dir'].name}/{member}", (plugin["dir"] / member).read_text(encoding="utf-8"), False))
+        except UnicodeDecodeError:
+            continue
+    assets = re.compile(rf"(?:{re.escape(plugin['dir'].name)}|{PAGES_ASSET})-(\d+\.\d+\.\d+)\.zip")
+    for name, text, local in texts:
+        check_links(root, name, text, version, anchors, local)
+        stale = sorted(set(assets.findall(text)) - {version})
+        if stale:
+            raise ReleaseError(f"{name} называет архивы версии {', '.join(stale)}, а выпуск {version}.")
 
 
 def probe_service(module):
@@ -331,14 +440,14 @@ def build_pages_zip(root, version, out):
             raise ReleaseError(f"Ссылка в pages/public: {relative}.")
         if path.is_file():
             entries.append((relative, path.read_bytes()))
-    archive = Path(out) / f"sponsr-pages-{version}.zip"
+    archive = Path(out) / f"{PAGES_ASSET}-{version}.zip"
     write_zip(archive, entries)
     return archive
 
 
 def bundle_worker(root, outfile):
     command = [
-        "npx", "--yes", f"esbuild@{ESBUILD_VERSION}", "worker/index.js",
+        "npx", "--yes", f"esbuild@{ESBUILD_VERSION}", f"{WORKER_DIR}/{worker_main(root)}",
         "--bundle", "--format=esm", "--platform=browser", f"--outfile={outfile}",
     ]
     try:
@@ -416,28 +525,46 @@ def bridge_update(root, version):
 
 def release_notes(version, plugin_zip, pages_zip, capabilities, worker, bridge):
     caps = ", ".join(f"`{item}`" for item in capabilities)
+    guide = f"{REPO_URL}/tree/v{version}"
+    backup = (
+        f"Перед обновлением сохрани `{WORKER_ASSET}` и архив плагина из предыдущего выпуска."
+        if bridge["previous"] else
+        "Если уже пользуешься тестовой сборкой, сохрани код своего Worker и резервную копию папки плагина."
+    )
     lines = [
         f"# Sponsr для CrossPoint {version}",
         "",
-        f"**Обнови мост и плагин до {version} вместе:** сначала мост, сразу за ним плагин. "
-        f"Смешанные версии не поддерживаются: плагин {version} работает только с мостом {version}. "
-        f"Мост {version} сообщает возможности: {caps}.",
+        f"Плагин {version} работает только с мостом {version}. Смешанные версии не поддерживаются. "
+        f"Мост сообщает возможности {caps}.",
         "",
-        f"Перед обновлением сохрани `{WORKER_ASSET}` и архив плагина из предыдущего выпуска. "
-        "При сбое верни обе части прежней версии.",
+        "## Первая установка",
         "",
-        "## Мост",
+        "1. Установи плагин из **Plugin Hub → Community Plugins → Sponsr**, когда он появится в каталоге, "
+        f"или распакуй `{plugin_zip}` в `/.crosspoint/plugins/` на SD-карте. Перезапусти ридер.",
+        "2. Открой **File Transfer** и перейди по адресу ридера в браузере. "
+        "Выбери **Plugins → Sponsr → Сгенерировать ключ**. Сохрани ключ в менеджере паролей "
+        "и оставь вкладку открытой.",
+        f"3. В [инструкции для {version}]({guide}#setup) нажми **Deploy to Cloudflare** "
+        f"или загрузи код вручную из `{WORKER_ASSET}`. В секретах Worker укажи "
+        "ключ плагина в `BRIDGE_TOKEN` и значение cookie `SESS` в `SPONSR_SESSION`.",
+        f"4. Проверь **Bindings** у Worker. Если привязки `{DB_BINDING}` нет, создай базу D1 "
+        f"и подключи её через **Add binding** → **D1 database** с именем переменной `{DB_BINDING}`.",
+        "5. Вставь HTTPS-адрес моста в настройки плагина и нажми **Проверить и сохранить**. "
+        f"Если ридер не видит workers.dev, [подключи Pages]({guide}#pages) с архивом `{pages_zip}`.",
+        "",
+        "## Обновление",
+        "",
+        f"{backup} При сбое верни обе части прежней версии.",
+        "",
+        f"**Обнови мост и плагин до {version} вместе.** Сначала обнови мост, сразу за ним плагин.",
+        "",
+        "### Мост",
         "",
         f"История постов хранится в базе Cloudflare D1 с привязкой `{DB_BINDING}` в аккаунте "
         "владельца моста. Таблицы мост создаёт сам при первом запросе, выполнять SQL не нужно. "
         f"Без привязки `{DB_BINDING}` мост не отдаёт списки постов.",
         "",
-        "### Новая установка",
-        "",
-        f"Кнопка **Deploy to Cloudflare** в README создаёт Worker и базу D1 для привязки `{DB_BINDING}`. "
-        "В форме развёртывания введи `BRIDGE_TOKEN` и `SPONSR_SESSION`.",
-        "",
-        "### Обновление через браузер",
+        "#### Обновление через браузер",
         "",
         f"1. Скачай `{WORKER_ASSET}` и `{CHECKSUMS}` из этого выпуска. Сравни вывод "
         f"`shasum -a 256 {WORKER_ASSET}` со строкой `{WORKER_ASSET}` в `{CHECKSUMS}`.",
@@ -445,34 +572,31 @@ def release_notes(version, plugin_zip, pages_zip, capabilities, worker, bridge):
         f"(по умолчанию `{worker}`) и **Bindings**. Если привязки `{DB_BINDING}` ещё нет, "
         f"нажми **Add binding** → **D1 database**, укажи имя переменной `{DB_BINDING}` и выбери "
         "отдельную базу для моста. Если базы ещё нет, сначала создай её в разделе D1 панели Cloudflare. "
-        f"Уже настроенную привязку `{DB_BINDING}` не меняй: в этой базе хранится история.",
+        f"Уже настроенную привязку `{DB_BINDING}` не меняй. В этой базе хранится история.",
         f"3. Открой **Edit code**, замени всё содержимое главного файла текстом из `{WORKER_ASSET}` "
         f"и нажми **Deploy**. Секреты `BRIDGE_TOKEN`, `SPONSR_SESSION` и привязка `{DB_BINDING}` "
         "сохраняются, вводить их заново не нужно.",
         f"4. Открой адрес моста в браузере. В ответе должно быть `\"version\":\"{version}\"`.",
         "",
-        "### Обновление через Wrangler",
+        "#### Обновление через Wrangler",
         "",
-        f"Для существующей базы D1 сверь привязку `{DB_BINDING}` перед обновлением. "
-        "В локальной копии worker/wrangler.toml укажи её `database_name` и `database_id` "
-        "после выбора тега и до запуска Wrangler. Не публикуй настройки своего аккаунта.",
-        "",
-        "```sh",
-        f"git checkout v{version}",
-        "cd worker",
-        "npm ci",
-        f"npm run wrangler -- deploy --keep-vars --name {WORKER_NAME_PLACEHOLDER}",
-        "```",
+        f"Сверь привязку `{DB_BINDING}` перед обновлением. Если базы D1 ещё нет, создай её в Cloudflare. "
+        f"В [исходниках тега `v{version}`]({guide}) укажи `database_name` и `database_id` этой базы в локальной "
+        "копии `worker/wrangler.toml`. Не публикуй настройки своего аккаунта.",
         "",
         f"Замени `{WORKER_NAME_PLACEHOLDER}` на имя Worker моста из **Workers & Pages** в том же "
-        f"аккаунте Cloudflare. Без `--name` Wrangler обновит Worker `{worker}` из `wrangler.toml`: "
-        "если мост создан под другим именем, прежний адрес останется на старой версии.",
+        f"аккаунте Cloudflare. Без `--name` Wrangler обновит Worker `{worker}` из `wrangler.toml`. "
+        "Если мост создан под другим именем, прежний адрес останется на старой версии.",
         "",
-        f"Если привязки `{DB_BINDING}` ещё нет, создай отдельную базу для моста. "
-        "После установки проверь подключение в настройках плагина.",
+        "```sh",
+        "cd worker",
+        "npm ci",
+        "npm run wrangler -- login",
+        f"npm run wrangler -- deploy --keep-vars --name {WORKER_NAME_PLACEHOLDER}",
+        "```",
     ]
 
-    lines += ["", "## Cloudflare Pages", ""]
+    lines += ["", "### Cloudflare Pages", ""]
     if bridge["pages_changed"]:
         lines += [
             f"Если ридер подключён через Cloudflare Pages, загрузи `{pages_zip}` новым развёртыванием "
@@ -481,24 +605,24 @@ def release_notes(version, plugin_zip, pages_zip, capabilities, worker, bridge):
         ]
     else:
         lines += [
-            "Обновлять проект Pages не нужно: он только пересылает запросы мосту. "
+            "Обновлять проект Pages не нужно. Он только пересылает запросы мосту. "
             f"`{pages_zip}` нужен для новой установки через Pages.",
         ]
 
     lines += [
         "",
-        "## Плагин",
+        "### Плагин",
         "",
-        "Обнови плагин сразу после моста: **Plugin Hub → Community Plugins → Sponsr**.",
+        "Обнови плагин сразу после моста через **Plugin Hub → Community Plugins → Sponsr**.",
         "",
-        f"Вручную: распакуй `{plugin_zip}` в `/.crosspoint/plugins/` на SD-карте. В архиве папка "
+        f"Для ручной установки распакуй `{plugin_zip}` в `/.crosspoint/plugins/` на SD-карте. В архиве папка "
         "`sponsr/` только с файлами из `manifest.json`. При обновлении замени файлы в существующей "
         "папке `sponsr/`. Сохрани `config.json` с адресом и ключом моста и очередь `events.jsonl`. "
-        "Оба файла остаются на ридере.",
+        "Оба файла остаются на ридере. После обновления проверь подключение в настройках плагина.",
         "",
         "## Контрольные суммы",
         "",
-        f"SHA-256 всех файлов выпуска — в `{CHECKSUMS}`.",
+        f"В `{CHECKSUMS}` записаны SHA-256 модуля Worker и архивов плагина и Pages.",
         "",
     ]
     return "\n".join(lines)
@@ -511,7 +635,8 @@ def build(root, out, tag=None, bundler=bundle_worker, probe=probe_service):
     if tag is not None:
         check_tag(tag, version)
     check_deploy_config(root)
-    capabilities = check_bridge(probe(root / "worker/index.js"), version)
+    check_docs(root, plugin)
+    capabilities = check_bridge(probe_standalone(root, probe), version)
 
     out.mkdir(parents=True, exist_ok=True)
     plugin_zip = build_plugin_zip(plugin, out)
@@ -541,7 +666,7 @@ def build(root, out, tag=None, bundler=bundle_worker, probe=probe_service):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     commands = parser.add_subparsers(dest="command", required=True)
-    check = commands.add_parser("check", help="проверить манифесты, тег и GET / Worker")
+    check = commands.add_parser("check", help="проверить манифесты, тег, ссылки README и GET / Worker")
     check.add_argument("--tag", help="тег выпуска vMAJOR.MINOR.PATCH")
     make = commands.add_parser("build", help="собрать файлы выпуска без публикации")
     make.add_argument("--tag", help="тег выпуска vMAJOR.MINOR.PATCH; без него собирается кандидат")
@@ -554,8 +679,10 @@ def main(argv=None):
             if args.tag is not None:
                 check_tag(args.tag, plugin["version"])
             check_deploy_config(ROOT)
-            capabilities = check_bridge(probe_service(ROOT / "worker/index.js"), plugin["version"])
-            print(f"Версия {plugin['version']} совпадает в манифестах и Worker GET /. "
+            check_docs(ROOT, plugin)
+            capabilities = check_bridge(probe_standalone(ROOT, probe_service), plugin["version"])
+            print(f"Версия {plugin['version']} совпадает в манифестах, ссылках README и Worker GET /. "
+                  f"Worker запускается из отдельной копии {WORKER_DIR}/. "
                   f"Без привязки {DB_BINDING} Worker отказывает в списках. "
                   f"Возможности моста: {', '.join(capabilities)}.")
             return 0
