@@ -20,6 +20,7 @@ NO_HISTORY = (503, json.dumps({"code": "HISTORY_UNAVAILABLE", "error": "Исто
 WRANGLER_HEAD = 'name = "sponsr-reader"\nmain = "index.js"\ncompatibility_date = "2026-12-01"\n'
 WRANGLER = WRANGLER_HEAD + '\n[[d1_databases]]\nbinding = "DB"\n'
 GUIDE = release.REPO_URL + "/tree/v"
+DEPLOY_BRANCH = release.REPO_URL + "/tree/release-"
 # Answers like the real bridge; SOURCE is where the version comes from.
 STANDALONE_WORKER = (
     "import { version } from 'SOURCE';\n"
@@ -39,7 +40,7 @@ def root_readme(version):
         # Headings differ from the ids, so each id is found only through its <a> tag.
         '<a id="setup"></a>\n## Первая установка\n\n'
         "[![Deploy](https://deploy.workers.cloudflare.com/button)]"
-        f"(https://deploy.workers.cloudflare.com/?url={GUIDE}{version}/worker)\n\n"
+        f"(https://deploy.workers.cloudflare.com/?url={DEPLOY_BRANCH}{version}/worker)\n\n"
         f"Download `sponsr.crosspoint-plugin-{version}.zip`. Without workers.dev use [Pages](#pages).\n"
         "Bind the [history database](#база-для-истории).\n\n"
         "### База для истории\n\n"
@@ -423,13 +424,14 @@ class ReleaseTests(unittest.TestCase):
         make_tree(self.tmp / "repo")
         release.check_docs(self.tmp / "repo", release.check_plugin(self.tmp / "repo"))
         readme = root_readme(VERSION)
-        button = GUIDE + VERSION + "/worker"
+        button = DEPLOY_BRANCH + VERSION + "/worker"
         plugin_readme = "sponsr.crosspoint-plugin/README.md"
         cases = {
             "missing help anchor": ("README.md", readme.replace('<a id="update"></a>\n', "")),
             "no deploy button": ("README.md", readme.replace(release.DEPLOY_URL, "https://example.invalid/?url=")),
-            "deploy button from an old tag": ("README.md", readme.replace(button, GUIDE + "1.2.2/worker")),
-            "deploy button for the whole repository": ("README.md", readme.replace(button, GUIDE + VERSION)),
+            "deploy button from an old branch": ("README.md", readme.replace(button, DEPLOY_BRANCH + "1.2.2/worker")),
+            "deploy button from a tag": ("README.md", readme.replace(button, GUIDE + VERSION + "/worker")),
+            "deploy button for the whole repository": ("README.md", readme.replace(button, DEPLOY_BRANCH + VERSION)),
             "second deploy button": ("README.md", readme + f"\n[Deploy]({release.DEPLOY_URL}{GUIDE}1.2.2/worker)\n"),
             "broken local anchor": ("README.md", readme + "\n[Help](#missing)\n"),
             "anchor from a code block": ("README.md", readme + "\n[Help](#not-a-heading)\n"),

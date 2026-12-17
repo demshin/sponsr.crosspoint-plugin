@@ -82,12 +82,12 @@ Worker работает в твоём аккаунте Cloudflare. По запр
 <a id="deploy"></a>
 ### 4. Разверни мост
 
-[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/demshin/sponsr.crosspoint-plugin/tree/v0.5.0/worker)
+[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/demshin/sponsr.crosspoint-plugin/tree/release-0.5.0/worker)
 
 **Уже пользуешься мостом?** Перейди к [обновлению](#update), чтобы сохранить
 адрес и историю. Кнопка нужна только для новой установки.
 
-Кнопка ставит мост из тега `v0.5.0`. Если GitHub сообщает, что тега нет,
+Кнопка ставит мост из ветки выпуска `release-0.5.0`. Если форма не открывается,
 поставь мост [вручную](#manual-worker).
 
 1. Открой кнопку в новой вкладке. Войди в Cloudflare, подключи GitHub или
