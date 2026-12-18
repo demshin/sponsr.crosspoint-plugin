@@ -1,7 +1,7 @@
 // Pure catalog helpers: no network access and no secrets, so every rule here is unit-testable.
 
 export const SERVICE = 'sponsr-crosspoint';
-export const VERSION = '0.5.0';
+export const VERSION = '0.5.1';
 export const CAPABILITIES = ['catalog', 'bundle', 'epub', 'images', 'history'];
 
 export const CATALOG_MAX_LISTS = 64;
@@ -12,8 +12,40 @@ const encoder = new TextEncoder();
 
 // Stable keys let the plugin pick its own translation by error code; Russian is the fallback.
 const TEXT = {
+  en: {
+    NEW_POSTS: 'New',
+    ALL_POSTS: 'All posts',
+    DOWNLOADED_POSTS: 'Downloaded',
+    READ_POSTS: 'Read',
+    MARK_DOWNLOADED: 'downloaded',
+    MARK_READ: 'read',
+    PROJECT: 'Project {id}',
+    UNTITLED: 'Untitled',
+    METHOD_NOT_ALLOWED: 'This request method is not supported here.',
+    HISTORY_UNAVAILABLE: 'Reading history is unavailable. Check the D1 binding named DB on the Worker and try again.',
+    HISTORY_RETRY: 'Reading history is temporarily unavailable. The reader will retry later.',
+    NOT_CONFIGURED: 'Set both BRIDGE_TOKEN and SPONSR_SESSION in the Cloudflare Worker.',
+    BAD_KEY: 'Invalid bridge key. Check that the plugin key matches BRIDGE_TOKEN in Cloudflare.',
+    BAD_LINK: 'The download link has expired or is invalid. Reopen the feed.',
+    NOT_FOUND: 'Route not found.',
+    BAD_PAGE: 'Invalid page number or page size.',
+    BAD_PROJECT: 'Invalid project ID.',
+    SESSION_REJECTED: 'Sponsr rejected the session ({details}). Copy a fresh SESS value and update SPONSR_SESSION in Cloudflare.',
+    RATE_LIMITED: 'Sponsr is limiting requests. Try again later.',
+    UPSTREAM_ERROR: 'Sponsr did not respond as expected ({details}). Try again later.',
+    BAD_RESPONSE: 'Sponsr returned an unexpected response format.',
+    NO_ACCESS: 'Your subscription does not include this post.',
+    POST_NOT_FOUND: 'Sponsr could not find this post.',
+    TRUNCATED_TEXT: 'Sponsr returned only part of the post.',
+    EMPTY_POST: 'This post has no text to include in an EPUB.',
+    EPUB_FAILED: 'Could not build an EPUB for this post.',
+    INTERNAL_ERROR: 'The bridge could not process the request.',
+    DETAIL_OFFLINE: 'no connection',
+    DETAIL_CHALLENGE: 'Cloudflare challenge',
+  },
   ru: {
     NEW_POSTS: 'Новые',
+    HISTORY_RETRY: 'История постов временно недоступна. Ридер повторит отправку позже.',
     ALL_POSTS: 'Вся лента',
     DOWNLOADED_POSTS: 'Скачанные',
     READ_POSTS: 'Прочитанные',
@@ -221,11 +253,11 @@ const MARKS = { downloaded: 'MARK_DOWNLOADED', read: 'MARK_READ' };
 
 // The catalog row uses the same UTC day as the file name, so both always agree.
 // The history mark is plain words: the X4 Pro fonts may lack symbol glyphs.
-export function catalogAuthor(date, projectTitle, status = '') {
+export function catalogAuthor(date, projectTitle, status = '', language = 'ru') {
   const parts = [];
   if (date) parts.push(pad(date.getUTCDate()) + '.' + pad(date.getUTCMonth() + 1));
   if (projectTitle) parts.push(projectTitle);
-  if (MARKS[status]) parts.push(text(MARKS[status]));
+  if (MARKS[status]) parts.push(text(MARKS[status], {}, language));
   return parts.join(' · ');
 }
 
@@ -297,8 +329,8 @@ function jsonBytes(char) {
 }
 
 // Catalog row title that keeps the event line within the firmware limit; the EPUB keeps the full title.
-export function catalogTitle(title) {
-  const string = label(title, text('UNTITLED'));
+export function catalogTitle(title, language = 'ru') {
+  const string = label(title, text('UNTITLED', {}, language));
   let used = 0;
   let end = 0;
   for (const char of string) {
@@ -309,9 +341,10 @@ export function catalogTitle(title) {
   return string.slice(0, end).trimEnd();
 }
 
-export function buildLists(projects) {
-  const head = [{ id: 'new', title: text('NEW_POSTS') }, { id: 'all', title: text('ALL_POSTS') }];
-  const tail = [{ id: 'downloaded', title: text('DOWNLOADED_POSTS') }, { id: 'read', title: text('READ_POSTS') }];
+export function buildLists(projects, language = 'ru') {
+  const t = (key, vars) => text(key, vars, language);
+  const head = [{ id: 'new', title: t('NEW_POSTS') }, { id: 'all', title: t('ALL_POSTS') }];
+  const tail = [{ id: 'downloaded', title: t('DOWNLOADED_POSTS') }, { id: 'read', title: t('READ_POSTS') }];
   const lists = [...head];
   // Reserve room for the tail lists and the truncation flag, so adding them never pushes the body over the limit.
   const reserve = encoder.encode(',"truncated":true').length;
@@ -320,7 +353,7 @@ export function buildLists(projects) {
   for (const project of projects) {
     const entry = {
       id: project.id,
-      title: label(project.title, text('PROJECT', { id: project.id }), 45),
+      title: label(project.title, t('PROJECT', { id: project.id }), 45),
       folder: project.folder || projectFolder(project.id),
     };
     const entrySize = 1 + encoder.encode(JSON.stringify(entry)).length;

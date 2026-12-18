@@ -15,7 +15,7 @@ const ORIGIN = 'https://bridge.example.workers.dev';
 const KEY = 'K'.repeat(20) + 'k'.repeat(20);
 const SAVED_KEY = 'S'.repeat(40);
 const SERVICE = {
-  service: 'sponsr-crosspoint', version: '0.5.0', capabilities: ['catalog', 'bundle', 'epub', 'images', 'history'],
+  service: 'sponsr-crosspoint', version: '0.5.1', capabilities: ['catalog', 'bundle', 'epub', 'images', 'history'],
 };
 const LISTS = {
   lists: [
@@ -64,7 +64,7 @@ function fakeElement(tag, attributes, page) {
 
 function harness({
   config, readFails = () => false, readStatus = () => 0, writeError = false, relay = bridge(), gate = false,
-  secure = false, clipboard = false, execCopy = true, noCrypto = false,
+  languages = ['ru-RU', 'ru'], secure = false, clipboard = false, execCopy = true, noCrypto = false,
 } = {}) {
   const elements = {};
   const page = { active: null };
@@ -138,8 +138,8 @@ function harness({
       },
     },
     navigator: {
-      language: 'ru-RU',
-      languages: ['ru-RU', 'ru'],
+      language: languages[0],
+      languages,
       clipboard: clipboard ? { async writeText(text) { clipboardWrites.push(text); } } : undefined,
     },
     document: { execCommand(command) { copyCalls.push(command); return execCopy; } },
@@ -204,8 +204,8 @@ function deliver(name, { meta, vars }) {
   return { method: request.method, url: substitute(request.url, options), headers, body: substitute(request.body, options) };
 }
 
-test('the 0.5.0 bundle keeps the config, download method and folder on the reader', async () => {
-  assert.equal(manifest.version, '0.5.0');
+test('the 0.5.1 bundle keeps the config, download method and folder on the reader', async () => {
+  assert.equal(manifest.version, '0.5.1');
   assert.equal(device.version, manifest.version);
   for (const file of manifest.files) assert(statSync(new URL(file, bundle)).isFile());
   assert(statSync(new URL('manifest.json', bundle)).size < 8192);
@@ -282,7 +282,7 @@ test('the settings page is Russian, links to the guides and cannot submit native
   assert.match(html, /^<div lang="ru" class="sponsr-cp"><style>/);
   assert.match(html, /<h2>Sponsr<\/h2>/);
   for (const anchor of ['#setup', '#update', '#pages']) {
-    assert(html.includes('href="https://github.com/demshin/sponsr.crosspoint-plugin/tree/v' + manifest.version + anchor + '"'), anchor);
+    assert(html.includes('href="https://github.com/demshin/sponsr.crosspoint-plugin/blob/v' + manifest.version + '/README.ru.md' + anchor + '"'), anchor);
   }
   for (const link of html.match(/<a [^>]*>/g)) assert.match(link, /target="_blank" rel="noopener noreferrer"/);
   assert.match(html, /<form data-ref="form" method="post"[^>]*><fieldset data-ref="fields" disabled>/);
@@ -298,7 +298,7 @@ test('the form keeps its refs and action texts and is styled for narrow screens'
   const h = await ready();
   const html = h.container.innerHTML;
   assert.deepEqual([...html.matchAll(/data-ref="(\w+)"/g)].map(match => match[1]), [
-    'form', 'fields', 'generate', 'keyBox', 'generated', 'copy', 'address', 'originWarning', 'token', 'save', 'check',
+    'form', 'fields', 'generate', 'keyBox', 'generated', 'copy', 'language', 'address', 'originWarning', 'token', 'save', 'check',
     'status', 'details', 'helpSetup', 'helpUpdate', 'helpPages', 'versions',
   ]);
   assert.match(html, /data-ref="generate">Сгенерировать ключ<\/button>/);
@@ -379,12 +379,12 @@ test('saving writes the checked bridge and keeps fields from an older config', a
     ['GET', ORIGIN + '/', undefined],
     ['GET', ORIGIN + '/lists', 'Bearer ' + KEY],
   ]);
-  assert.deepEqual(h.writes, [[PATH, { worker_url: ORIGIN, token: KEY, legacy: 'keep' }]]);
+  assert.deepEqual(h.writes, [[PATH, { catalog_language: 'ru', worker_url: ORIGIN, token: KEY, legacy: 'keep' }]]);
   assert.match(h.status(), /^Настройки сохранены\. Проектов в подписках: 2\./);
   assert.match(h.details(), /все функции плагина/);
   assert.match(h.details(), /Скачивание поста проверь на ридере/);
   assert.equal(h.elements.helpUpdate.hidden, true);
-  assert.equal(h.elements.versions.textContent, 'Версия плагина: 0.5.0. Версия моста: 0.5.0.');
+  assert.equal(h.elements.versions.textContent, 'Версия плагина: 0.5.1. Версия моста: 0.5.1.');
   assert.equal(h.elements.token.value, '');
   assert.match(h.elements.token.placeholder, /Ключ сохранён/);
   assert.equal(h.elements.address.value, ORIGIN);
@@ -464,7 +464,7 @@ test('changing the saved address shows a warning, keeps the saved key back and n
     [NEW_ORIGIN + '/lists', 'Bearer ' + KEY],
   ]);
   assert(!h.relays.some(request => request.headers.Authorization === 'Bearer ' + SAVED_KEY));
-  assert.deepEqual(h.writes, [[PATH, { worker_url: NEW_ORIGIN, token: KEY }]]);
+  assert.deepEqual(h.writes, [[PATH, { catalog_language: 'ru', worker_url: NEW_ORIGIN, token: KEY }]]);
   assert.match(h.status(), /^Настройки сохранены/);
   assert(!h.fetches.some(url => /events/.test(url)), 'the event queue is never read');
   // The new address is now the saved one; going back to the old one warns again.
@@ -639,22 +639,22 @@ test('the bridge version is reset for each check and shown right after GET /', a
   const versions = () => h.elements.versions.textContent;
   fill(h, ORIGIN, KEY);
   await h.fire('check', 'click');
-  assert.equal(versions(), 'Версия плагина: 0.5.0. Версия моста: 0.4.0.');
+  assert.equal(versions(), 'Версия плагина: 0.5.1. Версия моста: 0.4.0.');
 
   service = ok(SERVICE);
   let answer;
   lists = () => new Promise(resolve => { answer = resolve; });
   const pending = h.fire('check', 'click');
   while (!answer) await new Promise(resolve => setImmediate(resolve));
-  assert.equal(versions(), 'Версия плагина: 0.5.0. Версия моста: 0.5.0.');
+  assert.equal(versions(), 'Версия плагина: 0.5.1. Версия моста: 0.5.1.');
   answer(reply(401, { code: 'BAD_KEY', error: 'x' }));
   await pending;
   assert.match(h.details(), /мост не принял ключ/);
-  assert.equal(versions(), 'Версия плагина: 0.5.0. Версия моста: 0.5.0.');
+  assert.equal(versions(), 'Версия плагина: 0.5.1. Версия моста: 0.5.1.');
 
   service = reply(404, 'Not found');
   await h.fire('check', 'click');
-  assert.equal(versions(), 'Версия плагина: 0.5.0.');
+  assert.equal(versions(), 'Версия плагина: 0.5.1.');
 
   service = ok(SERVICE);
   lists = () => ok(LISTS);
@@ -662,7 +662,7 @@ test('the bridge version is reset for each check and shown right after GET /', a
   h.elements.address.value = '';
   await h.fire('check', 'click');
   assert.match(h.details(), /не указан адрес/);
-  assert.equal(versions(), 'Версия плагина: 0.5.0.');
+  assert.equal(versions(), 'Версия плагина: 0.5.1.');
 });
 
 test('a bridge error never echoes the key onto the page', async () => {
@@ -679,7 +679,7 @@ test('a bridge without post history stops before the key is sent and asks for a 
     [{ service: 'sponsr-crosspoint' }, 'неизвестна', [/история постов/, /каталог подписок/, /скачивание EPUB на ридер/]],
     [{ service: 'sponsr-crosspoint', version: '0.4.0', capabilities: ['catalog', 'bundle', 'epub', 'images'] }, '0.4.0',
       [/история постов/]],
-    [{ ...SERVICE, capabilities: ['catalog', 'images', 'history'] }, '0.5.0', [/скачивание EPUB на ридер/]],
+    [{ ...SERVICE, capabilities: ['catalog', 'images', 'history'] }, '0.5.1', [/скачивание EPUB на ридер/]],
   ];
   for (const [answer, version, missing] of cases) {
     const label = JSON.stringify(answer);
@@ -691,12 +691,12 @@ test('a bridge without post history stops before the key is sent and asks for a 
     assert.equal(h.writes.length, 0, label);
     assert.equal(h.status(), 'Не сохранено. Прежние настройки не изменены.', label);
     assert.match(h.details(), /^Этап: связь с мостом\./, label);
-    assert.match(h.details(), /мост не поддерживает функции, нужные плагину 0\.5\.0:/, label);
+    assert.match(h.details(), /мост не поддерживает функции, нужные плагину 0\.5\.1:/, label);
     for (const pattern of missing) assert.match(h.details(), pattern, label);
     assert.doesNotMatch(h.details(), /иллюстрации в EPUB/, label);
-    assert.match(h.details(), /Что сделать: Обнови мост до версии 0\.5\.0/, label);
+    assert.match(h.details(), /Что сделать: Обнови мост до версии 0\.5\.1/, label);
     assert.match(h.details(), /Ключ не отправлялся/, label);
-    assert.equal(h.elements.versions.textContent, 'Версия плагина: 0.5.0. Версия моста: ' + version + '.', label);
+    assert.equal(h.elements.versions.textContent, 'Версия плагина: 0.5.1. Версия моста: ' + version + '.', label);
     for (const ref of HELP_REFS) assert.equal(h.elements[ref].hidden, ref !== 'helpUpdate', ref);
     assert.equal(h.elements.token.value, KEY, label);
     assert.equal(h.elements.fields.disabled, false, label);
@@ -724,7 +724,7 @@ test('missing illustrations and different versions only add a hint about which p
   await older.fire('form', 'submit');
   assert.equal(older.writes.length, 1);
   assert.match(older.details(), /все функции плагина/);
-  assert.match(older.details(), /Мост 0\.4\.9 старше плагина 0\.5\.0: обнови мост до версии 0\.5\.0\./);
+  assert.match(older.details(), /Мост 0\.4\.9 старше плагина 0\.5\.1: обнови мост до версии 0\.5\.1\./);
   assert.equal(older.elements.helpUpdate.hidden, false);
 
   const newer = await ready({ relay: bridge({ service: ok({ ...SERVICE, version: '0.6.0' }) }) });
@@ -732,7 +732,7 @@ test('missing illustrations and different versions only add a hint about which p
   await newer.fire('check', 'click');
   assert.match(newer.status(), /^Подключение работает/);
   assert.match(newer.details(), /все функции плагина/);
-  assert.match(newer.details(), /Мост 0\.6\.0 новее плагина 0\.5\.0: обнови плагин Sponsr до версии 0\.6\.0\./);
+  assert.match(newer.details(), /Мост 0\.6\.0 новее плагина 0\.5\.1: обнови плагин Sponsr до версии 0\.6\.0\./);
   assert.equal(newer.elements.helpUpdate.hidden, true);
 
   // Numbers compare as numbers, not text.
@@ -787,13 +787,13 @@ test('SD failures keep the previous settings and the typed key', async () => {
   assert.match(loadError.status(), /Не удалось прочитать сохранённые настройки/);
   fill(loadError, ORIGIN, KEY);
   await loadError.fire('form', 'submit');
-  assert.deepEqual(loadError.writes, [[PATH, { worker_url: ORIGIN, token: KEY }]]);
+  assert.deepEqual(loadError.writes, [[PATH, { catalog_language: 'ru', worker_url: ORIGIN, token: KEY }]]);
 
   const missing = await ready();
   assert.match(missing.status(), /Создай ключ/);
   fill(missing, ORIGIN, KEY);
   await missing.fire('form', 'submit');
-  assert.deepEqual(missing.writes, [[PATH, { worker_url: ORIGIN, token: KEY }]]);
+  assert.deepEqual(missing.writes, [[PATH, { catalog_language: 'ru', worker_url: ORIGIN, token: KEY }]]);
 
   const unreadable = await ready({ readFails: call => call === 0 });
   assert.match(unreadable.status(), /Не удалось прочитать сохранённые настройки/);
@@ -803,7 +803,7 @@ test('SD failures keep the previous settings and the typed key', async () => {
   assert.match(corrupt.status(), /повреждён/);
   fill(corrupt, ORIGIN, KEY);
   await corrupt.fire('form', 'submit');
-  assert.deepEqual(corrupt.writes, [[PATH, { worker_url: ORIGIN, token: KEY }]]);
+  assert.deepEqual(corrupt.writes, [[PATH, { catalog_language: 'ru', worker_url: ORIGIN, token: KEY }]]);
 });
 
 test('the address and key are validated before any request', async () => {
@@ -882,7 +882,7 @@ test('a new key never reaches the saved bridge through its still-filled address'
   const h = await ready({ config: { worker_url: ORIGIN, token: SAVED_KEY, legacy: 'keep' } });
   const versions = () => h.elements.versions.textContent;
   await h.fire('check', 'click');
-  assert.equal(versions(), 'Версия плагина: 0.5.0. Версия моста: 0.5.0.');
+  assert.equal(versions(), 'Версия плагина: 0.5.1. Версия моста: 0.5.1.');
   const checked = h.relays.length;
 
   await h.fire('generate', 'click');
@@ -893,7 +893,7 @@ test('a new key never reaches the saved bridge through its still-filled address'
   assert.match(h.status(), /После замены BRIDGE_TOKEN сохрани новый ключ и на ридере/);
   assert.match(h.details(), /Поле «Адрес моста» очищено/);
   assert.match(h.details(), /Введи адрес снова/);
-  assert.equal(versions(), 'Версия плагина: 0.5.0.');
+  assert.equal(versions(), 'Версия плагина: 0.5.1.');
   assert.equal(h.page.active, h.elements.generated);
   assert.equal(h.relays.length, checked);
   assert.equal(h.writes.length, 0);
@@ -907,7 +907,7 @@ test('a new key never reaches the saved bridge through its still-filled address'
 
   h.elements.address.value = NEW_ORIGIN;
   await h.fire('form', 'submit');
-  assert.deepEqual(h.writes, [[PATH, { worker_url: NEW_ORIGIN, token: key, legacy: 'keep' }]]);
+  assert.deepEqual(h.writes, [[PATH, { catalog_language: 'ru', worker_url: NEW_ORIGIN, token: key, legacy: 'keep' }]]);
   for (const request of h.relays) {
     if (request.headers.Authorization === 'Bearer ' + key) assert(request.url.startsWith(NEW_ORIGIN + '/'), request.url);
   }
@@ -938,11 +938,11 @@ test('generating a key clears only an address that points at the saved bridge', 
   const typed = await ready({ config: { worker_url: ORIGIN, token: SAVED_KEY } });
   typed.elements.address.value = NEW_ORIGIN;
   await typed.fire('check', 'click');
-  assert.equal(typed.elements.versions.textContent, 'Версия плагина: 0.5.0.');
+  assert.equal(typed.elements.versions.textContent, 'Версия плагина: 0.5.1.');
   typed.elements.token.value = KEY;
   await typed.fire('check', 'click');
   const versions = typed.elements.versions.textContent;
-  assert.equal(versions, 'Версия плагина: 0.5.0. Версия моста: 0.5.0.');
+  assert.equal(versions, 'Версия плагина: 0.5.1. Версия моста: 0.5.1.');
   await typed.fire('generate', 'click');
   assert.equal(typed.elements.address.value, NEW_ORIGIN);
   assert.equal(typed.elements.versions.textContent, versions);
@@ -965,7 +965,7 @@ test('on a fresh install, generating keeps the typed address, the version and th
     h.elements.token.value = KEY;
     await h.fire('check', 'click');
     const versions = h.elements.versions.textContent;
-    assert.equal(versions, 'Версия плагина: 0.5.0. Версия моста: 0.5.0.');
+    assert.equal(versions, 'Версия плагина: 0.5.1. Версия моста: 0.5.1.');
     await h.fire('generate', 'click');
     assert.equal(h.elements.address.value, ORIGIN);
     assert.equal(h.elements.versions.textContent, versions);
@@ -984,7 +984,7 @@ test('a saved address without a saved key is cleared too, so a new key reaches i
     assert.equal(h.elements.address.value, ORIGIN, label);
     h.elements.token.value = KEY;
     await h.fire('check', 'click');
-    assert.equal(h.elements.versions.textContent, 'Версия плагина: 0.5.0. Версия моста: 0.5.0.', label);
+    assert.equal(h.elements.versions.textContent, 'Версия плагина: 0.5.1. Версия моста: 0.5.1.', label);
     const checked = h.relays.length;
 
     await h.fire('generate', 'click');
@@ -992,7 +992,7 @@ test('a saved address without a saved key is cleared too, so a new key reaches i
     assert.match(key, /^[A-Za-z0-9_-]{43}$/, label);
     assert.equal(h.elements.token.value, key, label);
     assert.equal(h.elements.address.value, '', label);
-    assert.equal(h.elements.versions.textContent, 'Версия плагина: 0.5.0.', label);
+    assert.equal(h.elements.versions.textContent, 'Версия плагина: 0.5.1.', label);
     // No saved key, so there is nothing to keep working until the next save.
     assert.equal(h.status(), 'Ключ создан и подставлен в поле «Ключ моста». Скопируй его в секрет BRIDGE_TOKEN.', label);
     assert.match(h.details(), /Поле «Адрес моста» очищено/, label);
@@ -1026,7 +1026,7 @@ test('a saved address without a saved key is cleared too, so a new key reaches i
   const typedKey = typed.elements.generated.value;
   await typed.fire('form', 'submit');
   assert(typed.relays.every(request => request.url.startsWith(NEW_ORIGIN + '/')));
-  assert.deepEqual(typed.writes, [[PATH, { worker_url: NEW_ORIGIN, token: typedKey }]]);
+  assert.deepEqual(typed.writes, [[PATH, { catalog_language: 'ru', worker_url: NEW_ORIGIN, token: typedKey }]]);
 });
 
 test('a generated key is saved and then hidden', async () => {
@@ -1036,9 +1036,70 @@ test('a generated key is saved and then hidden', async () => {
   const key = h.elements.generated.value;
   await h.fire('form', 'submit');
   assert.equal(h.relays[1].headers.Authorization, 'Bearer ' + key);
-  assert.deepEqual(h.writes, [[PATH, { worker_url: ORIGIN, token: key }]]);
+  assert.deepEqual(h.writes, [[PATH, { catalog_language: 'ru', worker_url: ORIGIN, token: key }]]);
   assert.equal(h.elements.generated.value, '');
   assert.equal(h.elements.token.value, '');
   assert.equal(h.elements.keyBox.hidden, true);
   assert(!h.visibleText().includes(key));
+});
+
+test('the English settings page follows browser preferences and links to the English guide', async () => {
+  for (const languages of [['en-GB', 'ru'], ['fr-FR', 'EN-us'], ['de'], []]) {
+    const h = await ready({ languages });
+    assert.match(h.container.innerHTML, /^<div lang="en"/);
+    assert.match(h.container.innerHTML, /Catalog language on the reader/);
+    assert.equal(h.elements.language.value, 'en');
+    assert.match(h.status(), /Generate a key/);
+    for (const anchor of ['setup', 'pages', 'update']) {
+      assert(h.container.innerHTML.includes('/tree/v' + manifest.version + '#' + anchor + '"'));
+    }
+    fill(h, ORIGIN, KEY);
+    await h.fire('form', 'submit');
+    assert.equal(h.writes[0][1].catalog_language, 'en');
+    assert.match(h.status(), /Settings saved\. Subscribed projects: 2/);
+    assert.equal(h.relays[1].headers['X-Sponsr-Language'], 'en');
+    assert.doesNotMatch(h.status() + h.details(), /[А-Яа-яЁё]/);
+  }
+  const ru = await ready({ languages: ['de', 'ru-KZ', 'en-US'] });
+  assert.equal(ru.elements.language.value, 'ru');
+  assert.match(ru.container.innerHTML, /lang="ru"/);
+});
+
+test('the reader language is independent of the browser and saved only after a successful test', async () => {
+  const config = { worker_url: ORIGIN, token: SAVED_KEY, legacy: 'keep' };
+  const h = await ready({ languages: ['en-US'], config });
+  assert.equal(h.elements.language.value, 'ru');
+  h.elements.language.value = 'en';
+  await h.fire('check', 'click');
+  assert.equal(h.writes.length, 0);
+  await h.fire('form', 'submit');
+  assert.deepEqual(h.writes, [[PATH, { ...config, catalog_language: 'en' }]]);
+  const ru = await ready({ config: h.writes[0][1] });
+  assert.equal(ru.elements.language.value, 'en');
+  ru.elements.language.value = 'ru';
+  await ru.fire('form', 'submit');
+  assert.deepEqual(ru.writes, [[PATH, { ...config, catalog_language: 'ru' }]]);
+  for (const headers of [device.browse.headers, device.browse.lists_headers, device.download.headers]) {
+    assert.equal(headers['X-Sponsr-Language'], '{cfg.catalog_language}');
+  }
+  const denied = await ready({ languages: ['en'], config, relay: bridge({ lists: reply(401, { code: 'BAD_KEY' }) }) });
+  denied.elements.language.value = 'en';
+  await denied.fire('form', 'submit');
+  assert.match(denied.details(), /bridge rejected the key/);
+  assert.doesNotMatch(denied.visibleText(), new RegExp(SAVED_KEY));
+  assert.equal(denied.writes.length, 0);
+});
+
+test('both settings dictionaries cover the same strings and interpolation variables', async () => {
+  const start = source.indexOf('  const KEY_RECOVERY_RU');
+  const end = source.indexOf('  const languages =', start);
+  assert(start > 0 && end > start);
+  const { en, ru } = runInContext(source.slice(start, end) + '\nSTRINGS', createContext({}));
+  assert.deepEqual(Object.keys(en).sort(), Object.keys(ru).sort());
+  const fields = value => (value.match(/\{\w+\}/g) ?? []).sort();
+  for (const key of Object.keys(ru)) {
+    assert.deepEqual(fields(en[key]), fields(ru[key]), key);
+    assert.doesNotMatch(en[key], /[А-Яа-яЁё]/, key);
+    assert(en[key].trim(), key);
+  }
 });

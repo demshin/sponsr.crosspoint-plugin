@@ -1,7 +1,7 @@
 {
   "title": "Sponsr",
-  "description": "Посты из твоих подписок Sponsr.",
-  "version": "0.5.0",
+  "description": "Read posts from your Sponsr subscriptions.",
+  "version": "0.5.1",
   "config": {
     "file": "config.json"
   },
@@ -14,7 +14,8 @@
     "url": "{cfg.worker_url}/posts?project={list_id_enc}&page={page}&limit={limit}&layout=project",
     "method": "GET",
     "headers": {
-      "Authorization": "Bearer {token}"
+      "Authorization": "Bearer {token}",
+      "X-Sponsr-Language": "{cfg.catalog_language}"
     },
     "items": "posts",
     "fields": {
@@ -26,7 +27,8 @@
     "page_size": 10,
     "lists_url": "{cfg.worker_url}/lists",
     "lists_headers": {
-      "Authorization": "Bearer {token}"
+      "Authorization": "Bearer {token}",
+      "X-Sponsr-Language": "{cfg.catalog_language}"
     },
     "lists_items": "lists"
   },
@@ -34,7 +36,8 @@
     "url": "{cfg.worker_url}/posts/{id}.epub",
     "method": "GET",
     "headers": {
-      "Authorization": "Bearer {token}"
+      "Authorization": "Bearer {token}",
+      "X-Sponsr-Language": "{cfg.catalog_language}"
     },
     "dest_dir": "/sponsr",
     "filename": "{id} {title}.epub",

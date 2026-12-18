@@ -13,13 +13,13 @@
   "cloudflare": {
     "bindings": {
       "BRIDGE_TOKEN": {
-        "description": "Ключ моста. Создай его кнопкой «Сгенерировать ключ» в настройках плагина Sponsr на ридере и вставь сюда тот же ключ."
+        "description": "Generate a bridge key in Plugins → Sponsr on your reader’s File Transfer page. Paste the same key here."
       },
       "SPONSR_SESSION": {
-        "description": "Значение cookie SESS с сайта sponsr.ru после входа в браузере. Даёт доступ к аккаунту Sponsr, храни его только в секретах этого Worker."
+        "description": "Paste the SESS cookie value from sponsr.ru after signing in. It grants access to your account. Keep it in this Worker only."
       },
       "DB": {
-        "description": "Для новой установки выбери Create new и свободное имя базы. После смены имени Worker проверь имя базы отдельно. Для обновления сохрани прежнюю базу с историей."
+        "description": "For a new installation, select Create new and choose an unused database name. Check it separately if you rename the Worker. Keep the existing database when updating."
       }
     }
   }

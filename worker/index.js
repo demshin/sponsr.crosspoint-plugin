@@ -33,8 +33,11 @@ function json(data, status = 200, headers = {}) {
   return Response.json(data, { status, headers: { 'Cache-Control': 'no-store', ...headers } });
 }
 
-function failure(code, status, values, headers) {
-  return json({ code, error: text(code, values) }, status, headers);
+function errorResponse(language, code, status, values = {}, headers) {
+  // Defer localization until the response. A token refresh can serve concurrent requests.
+  const { details, detailKey } = values;
+  const info = [details, detailKey && text(detailKey, {}, language)].filter(Boolean).join(', ');
+  return json({ code, error: text(code, { ...values, details: info }, language) }, status, headers);
 }
 
 function allowedToken(request, expected) {
@@ -101,8 +104,8 @@ function sessionState(configured) {
 
 // One context per incoming fetch: parallel Sponsr calls of this request share its refresh,
 // other requests never wait on it.
-function requestContext(configured) {
-  return { shared: sessionState(configured), refreshing: null };
+function requestContext(configured, language) {
+  return { language, shared: sessionState(configured), refreshing: null };
 }
 
 function challenged(response) {
@@ -114,21 +117,22 @@ function responseDetails(response) {
   const details = [`HTTP ${response.status}`];
   if (format === 'application/json') details.push('JSON');
   if (format === 'text/html') details.push('HTML');
-  if (challenged(response)) details.push(text('DETAIL_CHALLENGE'));
   return details.join(', ');
 }
 
 // A Cloudflare challenge in front of Sponsr says nothing about the session or the subscription,
 // so it must be reported before any 401/403 interpretation.
 function rejectChallenge(response) {
-  if (challenged(response)) throw new ServiceError('UPSTREAM_ERROR', 502, { details: responseDetails(response) });
+  if (challenged(response)) throw new ServiceError('UPSTREAM_ERROR', 502, {
+    details: responseDetails(response), detailKey: 'DETAIL_CHALLENGE',
+  });
 }
 
 async function sponsrFetch(url, init) {
   try {
     return await fetch(url, init);
   } catch {
-    throw new ServiceError('UPSTREAM_ERROR', 502, { details: text('DETAIL_OFFLINE') });
+    throw new ServiceError('UPSTREAM_ERROR', 502, { detailKey: 'DETAIL_OFFLINE' });
   }
 }
 
@@ -314,7 +318,7 @@ async function pageHistory(db, posts) {
 async function listSubscriptions(context, env) {
   await readyHistory(env, { probe: true });
   const projects = await subscriptionProjects(context);
-  return json(buildLists(projects.values()));
+  return json(buildLists(projects.values(), context.language));
 }
 
 function positive(value, fallback, maximum) {
@@ -326,13 +330,13 @@ function positive(value, fallback, maximum) {
   return number;
 }
 
-async function catalogEntry(post, state, marks, projects, origin, expires, key) {
+async function catalogEntry(post, state, marks, projects, origin, expires, key, language) {
   const known = projects.get(post.projectId);
   const name = epubFilename(post.postId, state.copy, post.title, post.date);
   return {
     id: post.projectId + '-' + post.postId,
-    title: catalogTitle(post.title),
-    author: catalogAuthor(post.date, label(post.projectTitle || known?.title, ''), marks ? state.status : ''),
+    title: catalogTitle(post.title, language),
+    author: catalogAuthor(post.date, label(post.projectTitle || known?.title, ''), marks ? state.status : '', language),
     // A subscribed project always uses its /lists folder, even the "project-N" fallback,
     // so the feed and the project list never put one post into two folders.
     folder: known ? known.folder : projectFolder(post.projectId, post.projectUrl),
@@ -377,16 +381,16 @@ async function listPosts(url, context, env) {
     // A filtered row keeps its slot: CrossPoint counts rows without a title toward the page,
     // so it still sees a full page and asks for the next one.
     posts.push(state && view.statuses.includes(state.status)
-      ? await catalogEntry(post, state, view.marks, projects, url.origin, expires, key)
+      ? await catalogEntry(post, state, view.marks, projects, url.origin, expires, key, context.language)
       : {});
   }
   return json({ posts });
 }
 
-async function acceptEvent(request, env) {
+async function acceptEvent(request, env, language) {
   const db = await readyHistory(env);
   try {
-    return await receiveEvent(db, request);
+    return await receiveEvent(db, request, language);
   } catch {
     // Not a success: the reader keeps the event queued and delivers it again later.
     throw new ServiceError('HISTORY_UNAVAILABLE', 503);
@@ -442,7 +446,8 @@ function epubResponse(bytes, postId) {
   });
 }
 
-async function route(request, env, url) {
+async function route(request, env, url, language) {
+  const failure = (code, status, values, headers) => errorResponse(language, code, status, values, headers);
   if (url.pathname === '/') {
     // The health check needs neither the key, nor Sponsr, nor D1.
     const headers = { 'Cache-Control': 'no-store', 'Content-Type': 'application/json' };
@@ -466,11 +471,11 @@ async function route(request, env, url) {
   }
 
   // Events carry already collected history, so an expired Sponsr session must not reject them.
-  if (url.pathname === '/events') return acceptEvent(request, env);
+  if (url.pathname === '/events') return acceptEvent(request, env, language);
 
   const configured = configuredSession(env.SPONSR_SESSION);
   if (!configured) return failure('NOT_CONFIGURED', 503);
-  const context = requestContext(configured);
+  const context = requestContext(configured, language);
   if (link) {
     // Checked before Sponsr is asked: without D1 the book could never be claimed.
     if (!env.DB) throw new ServiceError('HISTORY_UNAVAILABLE', 503);
@@ -490,11 +495,13 @@ async function route(request, env, url) {
 
 export default {
   async fetch(request, env) {
+    // Firmware leaves missing {cfg.*} keys unexpanded on older installations.
+    const language = request.headers.get('X-Sponsr-Language') === 'en' ? 'en' : 'ru';
     try {
-      return await route(request, env, new URL(request.url));
+      return await route(request, env, new URL(request.url), language);
     } catch (error) {
-      if (error instanceof ServiceError) return failure(error.code, error.status, error.values);
-      return failure('INTERNAL_ERROR', 500);
+      if (error instanceof ServiceError) return errorResponse(language, error.code, error.status, error.values);
+      return errorResponse(language, 'INTERNAL_ERROR', 500);
     }
   },
 };

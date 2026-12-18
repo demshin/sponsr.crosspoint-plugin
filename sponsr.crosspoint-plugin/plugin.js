@@ -1,10 +1,8 @@
 // Settings card for the CrossPoint web interface. Everything lives inside the
 // callback: plugin scripts share one page, so top-level names could collide.
 CrossPoint.registerPlugin(async (container, api) => {
-  const PLUGIN_VERSION = '0.5.0';
+  const PLUGIN_VERSION = '0.5.1';
   const SERVICE_ID = 'sponsr-crosspoint';
-  const DOCS_URL = 'https://github.com/demshin/sponsr.crosspoint-plugin/tree/v' + PLUGIN_VERSION;
-  const HELP = { setup: DOCS_URL + '#setup', update: DOCS_URL + '#update', pages: DOCS_URL + '#pages' };
   const HELP_REFS = { setup: 'helpSetup', update: 'helpUpdate', pages: 'helpPages' };
   const KEY_PATTERN = /^[A-Za-z0-9._~-]{32,128}$/;
   // 64 symbols, so a random byte masked to 6 bits picks one without bias.
@@ -13,7 +11,7 @@ CrossPoint.registerPlugin(async (container, api) => {
   const KNOWN_CODES = [
     'NOT_CONFIGURED', 'BAD_KEY', 'SESSION_REJECTED', 'RATE_LIMITED', 'UPSTREAM_ERROR', 'BAD_RESPONSE', 'HISTORY_UNAVAILABLE',
   ];
-  // The 0.5.0 catalog order: "new", "all", one row per project, "downloaded", "read".
+  // The 0.5.1 catalog order: "new", "all", one row per project, "downloaded", "read".
   const SERVICE_LISTS = ['new', 'all', 'downloaded', 'read'];
   // Bridge 0.3.0 reports Sponsr throttling only as HTTP 503 with this exact text.
   const LEGACY_RATE_LIMITED = 'Sponsr ограничил частоту запросов. Повторите позже.';
@@ -33,7 +31,7 @@ CrossPoint.registerPlugin(async (container, api) => {
     '.sponsr-cp .sponsr-cp-hint{color:#4d5550}',
     '.sponsr-cp .sponsr-cp-field{display:block;margin:0 0 16px}',
     '.sponsr-cp .sponsr-cp-label{display:block;margin:0 0 6px;font-weight:600;color:#1f2421}',
-    '.sponsr-cp input.sponsr-cp-input{display:block!important;width:100%!important;max-width:none!important;min-width:0;'
+    '.sponsr-cp select.sponsr-cp-input,.sponsr-cp input.sponsr-cp-input{display:block!important;width:100%!important;max-width:none!important;min-width:0;'
       + 'margin:0;padding:10px 12px;font:inherit;color:#1f2421;background:#fff;border:1px solid #a9b0ab;border-radius:6px}',
     '.sponsr-cp input.sponsr-cp-key{font-family:ui-monospace,Menlo,Consolas,monospace;background:#f4f6f5}',
     '.sponsr-cp input.sponsr-cp-input:focus{outline:2px solid ' + ACCENT + ';outline-offset:1px;border-color:' + ACCENT + '}',
@@ -56,7 +54,7 @@ CrossPoint.registerPlugin(async (container, api) => {
   ].join('');
   // Features are compared with the bridge capabilities; the version only hints
   // which part of the paired release to update. A bridge missing a required
-  // feature cannot serve device.json 0.5.0, so the key is never sent to it.
+  // feature cannot serve device.json 0.5.1, so the key is never sent to it.
   const FEATURES = [
     { name: 'feature.catalog', requires: ['catalog'] },
     { name: 'feature.download', requires: ['bundle', 'epub'] },
@@ -71,10 +69,138 @@ CrossPoint.registerPlugin(async (container, api) => {
     NOT_CONFIGURED: 'setup', BAD_KEY: 'setup', SESSION_REJECTED: 'update', BAD_RESPONSE: 'update', unknown: 'update',
   };
 
-  // Stable keys let a future translation replace any string; Russian is the fallback.
+  // The browser UI and the saved catalog language are independent.
   const KEY_RECOVERY_RU = 'Если ключ потерян, сгенерируй новый, замени BRIDGE_TOKEN в том же Worker,'
     + ' введи адрес моста заново и нажми «Проверить и сохранить».';
+  const KEY_RECOVERY_EN = 'If you lost the key, generate a new one and replace BRIDGE_TOKEN on the same Worker.'
+    + ' Enter the address again and select Test and save.';
   const STRINGS = {
+    en: {
+      title: 'Sponsr',
+      intro: 'Connect your personal bridge to read posts from your Sponsr subscriptions on your reader.',
+      'help.setup': 'Setup guide',
+      'help.update': 'How to update the bridge',
+      'help.pages': 'Connect through Cloudflare Pages',
+      'help.newTab': ' (opens in a new tab)',
+      'key.heading': '1. Bridge key',
+      'key.hint': 'This browser generates the key locally. During the connection test, your reader sends the key only'
+        + ' to your bridge. After you save, the key is stored on the SD card. Set BRIDGE_TOKEN to this key when'
+        + ' deploying the bridge. Keep a copy in a password manager. Neither the plugin nor Cloudflare will show it again.',
+      'key.generate': 'Generate key',
+      'key.label': 'New key',
+      'key.copy': 'Copy',
+      'key.generated': 'The new key is in the Bridge key field. Copy it to the BRIDGE_TOKEN secret.',
+      'key.keepsSaved': 'Your reader still has the old key. After changing BRIDGE_TOKEN, save the new key on the reader too.',
+      'key.addressCleared': 'We cleared the address to avoid sending the new key to your previous bridge. Enter the new'
+        + ' address, or enter the same one again if you updated BRIDGE_TOKEN on that bridge.',
+      'key.unavailable': 'This browser cannot generate a random key. Open this page in a recent version of Chrome, Firefox or Safari.',
+      'copy.done': 'Key copied.',
+      'copy.manual': 'Your browser blocked copying. Press Ctrl+C (⌘C on Mac) to copy the selected key, or select it manually.',
+      'bridge.heading': '2. Connection',
+      'language.label': 'Catalog language on the reader',
+      'address.label': 'Bridge address',
+      'address.placeholder': 'https://sponsr-bridge.example.workers.dev',
+      'address.changed': 'This address differs from the saved address {saved}.\n'
+        + 'Only use another address for the same bridge and Sponsr account, such as a Pages URL or a custom domain'
+        + ' for the same Worker.\nThe reader will send queued events and future reading updates for existing books'
+        + ' to the new address, including article titles and reading status.\n'
+        + 'Before saving, connect the reader to Wi-Fi and reopen the Sponsr catalog to sync with the old address.\n'
+        + 'The saved key will not be sent to the new address. Enter the same Worker key manually, even for Pages.',
+      'token.label': 'Bridge key',
+      'token.saved': 'Key saved. Leave blank to keep it',
+      'action.save': 'Test and save',
+      'action.check': 'Test connection',
+      'progress.load': 'Reading saved settings…',
+      'progress.service': 'Checking the bridge address…',
+      'progress.catalog': 'Checking Sponsr access and loading projects…',
+      'progress.save': 'Saving settings to the SD card…',
+      'load.empty': 'Generate a key, follow the setup guide to deploy the bridge, then paste its address.',
+      'load.saved': 'Bridge configured. Open Home → Plugins → Sponsr on the reader.',
+      'load.failed': 'Could not read settings from the SD card. Reload the page.',
+      'load.corrupt': 'The settings file is damaged. Test and save the connection again.',
+      'result.checkFailed': 'Connection test failed.',
+      'result.saveFailed': 'Could not save. Your previous settings are unchanged.',
+      'result.checked': 'Connected. Subscribed projects: {count}.',
+      'result.saved': 'Settings saved. Subscribed projects: {count}. Open Home → Plugins → Sponsr on the reader.',
+      'detail.stage': 'Checking {stage}.',
+      'detail.cause': '{cause}',
+      'detail.bridgeSaid': 'Bridge response: {message}',
+      'detail.code': 'Error code: {code}.',
+      'detail.fix': '{fix}',
+      'stage.address': 'the address and key',
+      'stage.service': 'the bridge connection',
+      'stage.catalog': 'Sponsr access and the project list',
+      'stage.history': 'reading history',
+      'stage.save': 'the SD card',
+      'ok.service': '✓ The reader reached the bridge.',
+      'ok.catalog': '✓ Sponsr accepted the session and returned the project list.',
+      'ok.history': '✓ Reading history is available.',
+      'ok.truncated': 'Some projects do not fit on the reader. Find their posts under All posts.',
+      'ok.download': 'Try downloading a post on the reader under Home → Plugins → Sponsr.',
+      'ok.events': 'The reader sends download and reading updates the next time it connects to Wi-Fi.',
+      'versions.plugin': 'Plugin version {plugin}.',
+      'versions.both': 'Plugin version {plugin}. Bridge version {bridge}.',
+      'versions.unknown': 'unknown',
+      'versions.bridgeOlder': 'Bridge {bridge} is older than plugin {plugin}. Update the bridge to {plugin}.',
+      'versions.bridgeNewer': 'Bridge {bridge} is newer than plugin {plugin}. Update the Sponsr plugin to {bridge}.',
+      'caps.all': 'The bridge supports all plugin features.',
+      'caps.missing': 'Update the bridge to use {feature}.',
+      'caps.textWorks': 'You can still download the article text.',
+      'feature.catalog': 'the subscription catalog',
+      'feature.download': 'EPUB downloads',
+      'feature.history': 'reading history',
+      'feature.images': 'images in EPUBs',
+      'error.address.empty.cause': 'The bridge address is missing.',
+      'error.address.empty.fix': 'Paste the Worker address from Cloudflare, for example https://sponsr-bridge.example.workers.dev.',
+      'error.address.invalid.cause': 'The bridge address is invalid.',
+      'error.address.invalid.fix': 'Copy the full Worker address from Cloudflare.',
+      'error.address.https.cause': 'The address must start with https://.',
+      'error.address.https.fix': 'Use an HTTPS address to send the key over a secure connection.',
+      'error.address.path.cause': 'The address contains a path, parameters or a username.',
+      'error.address.path.fix': 'Use only the origin, for example https://sponsr-bridge.example.workers.dev.',
+      'error.token.empty.cause': 'The bridge key is missing.',
+      'error.token.empty.fix': 'Paste the bridge key or select Generate key. ' + KEY_RECOVERY_EN,
+      'error.token.newAddress.cause': 'The saved key belongs to a different bridge address.',
+      'error.token.newAddress.fix': 'Paste the key for the same Worker from your password manager. ' + KEY_RECOVERY_EN,
+      'error.token.invalid.cause': 'The key must contain 32–128 letters (A–Z, a–z), digits or . _ ~ - characters.',
+      'error.token.invalid.fix': 'Copy the entire key without spaces or quotes.',
+      'error.service.unreachable.cause': 'The reader could not reach the bridge.',
+      'error.service.unreachable.fix': 'Check the bridge address and make sure the reader has internet access over Wi-Fi.',
+      'error.service.unreachableWorkersDev.cause': 'The reader could not reach the bridge.',
+      'error.service.unreachableWorkersDev.fix': 'Check Wi-Fi and the address. If your network blocks workers.dev, use Cloudflare Pages.',
+      'error.service.foreign.cause': 'This address did not return a Sponsr bridge response (HTTP {status}).',
+      'error.service.foreign.fix': 'Check the Worker address in Cloudflare. The key was not sent.',
+      'error.service.down.cause': 'The bridge returned HTTP {status}.',
+      'error.service.down.fix': 'Open the address in a browser and check the Worker deployment in Cloudflare. The key was not sent.',
+      'error.service.outdated.cause': 'The bridge lacks features required by plugin {plugin}: {features}.',
+      'error.service.outdated.fix': 'Follow the guide to update the bridge to {plugin}, then try again. The key was not sent.',
+      'error.catalog.unreachable.cause': 'The connection dropped while loading the catalog.',
+      'error.catalog.unreachable.fix': 'Run the test again.',
+      'error.NOT_CONFIGURED.cause': 'A bridge secret is missing or invalid.',
+      'error.NOT_CONFIGURED.fix': 'Replace both examples in the Worker. Set BRIDGE_TOKEN to the plugin key and'
+        + ' SPONSR_SESSION to the SESS cookie value from Sponsr. Enter the cookie only in the Worker.'
+        + ' If you generated a new key, save it on the reader too.',
+      'error.BAD_KEY.cause': 'The bridge rejected the key.',
+      'error.BAD_KEY.fix': 'Paste the full key without spaces. ' + KEY_RECOVERY_EN,
+      'error.SESSION_REJECTED.cause': 'The Sponsr session expired or you signed out.',
+      'error.SESSION_REJECTED.fix': 'Sign in at sponsr.ru, copy the new SESS value and replace SPONSR_SESSION on the same Worker.',
+      'error.RATE_LIMITED.cause': 'Sponsr temporarily limited requests.',
+      'error.RATE_LIMITED.fix': 'Wait a few minutes and try again.',
+      'error.UPSTREAM_ERROR.cause': 'Sponsr did not respond or returned an error.',
+      'error.UPSTREAM_ERROR.fix': 'Try again later. If the problem persists, open sponsr.ru in your browser to check the site.',
+      'error.BAD_RESPONSE.cause': 'The bridge returned an unrecognized catalog format.',
+      'error.BAD_RESPONSE.fix': 'Follow the guide to update the bridge.',
+      'error.HISTORY_UNAVAILABLE.cause': 'The bridge could not open your reading history.',
+      'error.HISTORY_UNAVAILABLE.fix': 'Check the D1 binding named DB on the Worker in Cloudflare, then try again.',
+      'error.unknown.cause': 'The bridge returned HTTP {status}.',
+      'error.unknown.fix': 'Try again. If the problem persists, follow the guide to update the bridge.',
+      'error.save.readFailed.cause': 'Could not read the current settings from the SD card.',
+      'error.save.readFailed.fix': 'Reload this page and save again.',
+      'error.save.writeFailed.cause': 'Could not write settings to the SD card.',
+      'error.save.writeFailed.fix': 'Check the SD card and try again.',
+      'error.unexpected.cause': 'An unexpected error occurred on this page.',
+      'error.unexpected.fix': 'Reload this page and try again.',
+    },
     ru: {
       title: 'Sponsr',
       intro: 'Подключи личный мост, чтобы читать посты из подписок Sponsr на ридере.',
@@ -98,6 +224,7 @@ CrossPoint.registerPlugin(async (container, api) => {
       'copy.done': 'Ключ скопирован.',
       'copy.manual': 'Браузер не разрешил копирование. Ключ выделен: нажми Ctrl+C (на Mac ⌘C) или выдели его вручную.',
       'bridge.heading': '2. Подключение',
+      'language.label': 'Язык каталога на ридере',
       'address.label': 'Адрес моста',
       'address.placeholder': 'https://sponsr-bridge.example.workers.dev',
       'address.changed': 'Внимание: адрес отличается от сохранённого моста {saved}.\n'
@@ -206,7 +333,10 @@ CrossPoint.registerPlugin(async (container, api) => {
   };
 
   const languages = [].concat(globalThis.navigator?.languages ?? [], globalThis.navigator?.language ?? []);
-  const locale = languages.map(tag => String(tag).toLowerCase().split('-')[0]).find(tag => STRINGS[tag]) ?? 'ru';
+  const locale = languages.map(tag => String(tag).toLowerCase().split('-')[0]).find(tag => tag === 'ru' || tag === 'en') ?? 'en';
+  const DOCS_URL = 'https://github.com/demshin/sponsr.crosspoint-plugin/'
+    + (locale === 'ru' ? 'blob/v' + PLUGIN_VERSION + '/README.ru.md' : 'tree/v' + PLUGIN_VERSION);
+  const HELP = { setup: DOCS_URL + '#setup', update: DOCS_URL + '#update', pages: DOCS_URL + '#pages' };
 
   function t(key, vars) {
     const text = STRINGS[locale][key] ?? STRINGS.ru[key] ?? key;
@@ -247,6 +377,8 @@ CrossPoint.registerPlugin(async (container, api) => {
       + '<div class="sponsr-cp-actions"><button type="button" class="sponsr-cp-button" data-ref="copy">'
       + esc(t('key.copy')) + '</button></div></div>',
     '<h3>' + esc(t('bridge.heading')) + '</h3>',
+    field(t('language.label'), '<select class="sponsr-cp-input" data-ref="language">'
+      + '<option value="ru" lang="ru">Русский</option><option value="en" lang="en">English</option></select>'),
     field(t('address.label'), '<input class="sponsr-cp-input" data-ref="address" name="address" type="url" inputmode="url"'
       + ' spellcheck="false" autocapitalize="off" placeholder="' + esc(t('address.placeholder')) + '">'),
     '<p class="sponsr-cp-warning" data-ref="originWarning" role="alert" hidden></p>',
@@ -266,7 +398,7 @@ CrossPoint.registerPlugin(async (container, api) => {
   ].join('');
 
   const el = {};
-  for (const ref of ['form', 'fields', 'generate', 'keyBox', 'generated', 'copy', 'address', 'originWarning', 'token', 'check',
+  for (const ref of ['form', 'fields', 'generate', 'keyBox', 'generated', 'copy', 'language', 'address', 'originWarning', 'token', 'check',
     'status', 'details', 'helpSetup', 'helpUpdate', 'helpPages', 'versions']) {
     el[ref] = container.querySelector('[data-ref="' + ref + '"]');
   }
@@ -386,7 +518,8 @@ CrossPoint.registerPlugin(async (container, api) => {
       token = saved.token;
     }
     if (!KEY_PATTERN.test(token)) return { error: typed ? 'token.invalid' : 'token.empty', field: el.token };
-    return { origin: address.origin, hostname: address.hostname, token };
+    const language = el.language.value === 'en' ? 'en' : 'ru';
+    return { origin: address.origin, hostname: address.hostname, token, language };
   }
 
   // Runs without the key: we only send it once we know the address is our bridge.
@@ -416,7 +549,9 @@ CrossPoint.registerPlugin(async (container, api) => {
   async function checkCatalog(target) {
     let result;
     try {
-      result = await api.relay('GET', target.origin + '/lists', { Authorization: 'Bearer ' + target.token }, '');
+      result = await api.relay('GET', target.origin + '/lists', {
+        Authorization: 'Bearer ' + target.token, 'X-Sponsr-Language': locale,
+      }, '');
     } catch {
       result = null;
     }
@@ -485,7 +620,7 @@ CrossPoint.registerPlugin(async (container, api) => {
     // Re-read right before writing so fields from older plugin versions survive.
     const current = await readConfig();
     if (current.state === 'failed') return failure('save', 'save.readFailed');
-    const config = { ...current.config, worker_url: target.origin, token: target.token };
+    const config = { ...current.config, worker_url: target.origin, token: target.token, catalog_language: target.language };
     try {
       const written = await api.writeFile(configPath, toBase64(JSON.stringify(config)));
       if (written === false) return failure('save', 'save.writeFailed');
@@ -677,6 +812,8 @@ CrossPoint.registerPlugin(async (container, api) => {
   show(t('progress.load'));
   const initial = await readConfig();
   saved = initial.config;
+  // Pre-0.5.1 readers have no catalog_language. Keep their existing Russian catalog.
+  el.language.value = initial.state === 'missing' ? locale : (saved.catalog_language === 'en' ? 'en' : 'ru');
   const savedOrigin = originOf(saved.worker_url);
   el.address.value = savedOrigin || (typeof saved.worker_url === 'string' ? saved.worker_url : '');
   const hasKey = typeof saved.token === 'string' && saved.token !== '';

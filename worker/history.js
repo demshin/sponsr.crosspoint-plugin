@@ -1,3 +1,5 @@
+import { text as message } from './catalog.js';
+
 // Post history on the personal bridge, stored in Cloudflare D1 (docs/post-history.md, ADR 0002 and 0004).
 //
 // sponsr_posts keeps one row per post: `downloaded` is the last copy the reader confirmed writing
@@ -158,9 +160,9 @@ function accepted() {
   return new Response(null, { status: 204, headers: { 'Cache-Control': 'no-store' } });
 }
 
-function unavailable() {
+function unavailable(language) {
   return Response.json(
-    { code: 'HISTORY_UNAVAILABLE', error: 'История постов временно недоступна. Ридер повторит отправку позже.' },
+    { code: 'HISTORY_UNAVAILABLE', error: message('HISTORY_RETRY', {}, language) },
     { status: 503, headers: { 'Cache-Control': 'no-store', 'Retry-After': '60' } },
   );
 }
@@ -237,13 +239,13 @@ async function applyEvent(db, event) {
 
 // POST /events after the bridge key check. Needs no Sponsr session. 204 means the event may leave
 // the reader queue (applied, already applied or permanently invalid); 503 asks for a retry.
-export async function receiveEvent(db, request) {
+export async function receiveEvent(db, request, language = 'ru') {
   let text;
   try {
     text = await readBody(request);
   } catch {
     // The reader went away mid-upload; it will resend the same event.
-    return unavailable();
+    return unavailable(language);
   }
   const event = text === null ? null : parseEvent(text);
   // Only finished readings change anything on exit.
@@ -251,7 +253,7 @@ export async function receiveEvent(db, request) {
   try {
     await applyEvent(db, event);
   } catch {
-    return unavailable();
+    return unavailable(language);
   }
   return accepted();
 }

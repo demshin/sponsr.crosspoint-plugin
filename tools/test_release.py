@@ -100,6 +100,7 @@ def make_tree(root, version=VERSION, device_version=None, files=None, **manifest
     # Runtime settings of the reader must never reach the archive.
     (plugin / "config.json").write_text('{"token":"test-secret"}')
     (root / "README.md").write_text(root_readme(version))
+    (root / "README.ru.md").write_text(root_readme(version))
     (root / "LICENSE").write_text("license\n")
     (root / "pages/public").mkdir(parents=True)
     (root / "pages/public/_worker.js").write_text("export default {};\n")
@@ -317,6 +318,8 @@ class ReleaseTests(unittest.TestCase):
         guide = "https://github.com/demshin/sponsr.crosspoint-plugin/tree/v1.2.3"
         self.assertIn(guide + "#setup", setup)
         self.assertIn(guide + "#pages", setup)
+        self.assertIn("/blob/v1.2.3/README.ru.md#setup", setup)
+        self.assertIn("/blob/v1.2.3/README.ru.md#pages", setup)
         self.assertIn("sponsr.crosspoint-plugin-1.2.3.zip", setup)
         self.assertIn("sponsr-pages-1.2.3.zip", setup)
         self.assertIn("sponsr-worker.js", setup)
@@ -427,12 +430,15 @@ class ReleaseTests(unittest.TestCase):
         button = DEPLOY_BRANCH + VERSION + "/worker"
         plugin_readme = "sponsr.crosspoint-plugin/README.md"
         cases = {
+            "Russian guide with stale Deploy": ("README.ru.md", readme.replace(button, GUIDE + VERSION + "/worker")),
+            "missing Russian help anchor": ("README.ru.md", readme.replace('<a id="setup"></a>', "")),
             "missing help anchor": ("README.md", readme.replace('<a id="update"></a>\n', "")),
             "no deploy button": ("README.md", readme.replace(release.DEPLOY_URL, "https://example.invalid/?url=")),
             "deploy button from an old branch": ("README.md", readme.replace(button, DEPLOY_BRANCH + "1.2.2/worker")),
             "deploy button from a tag": ("README.md", readme.replace(button, GUIDE + VERSION + "/worker")),
             "deploy button for the whole repository": ("README.md", readme.replace(button, DEPLOY_BRANCH + VERSION)),
             "second deploy button": ("README.md", readme + f"\n[Deploy]({release.DEPLOY_URL}{GUIDE}1.2.2/worker)\n"),
+            "duplicate deploy button": ("README.md", readme + f"\n[Deploy]({release.DEPLOY_URL}{button})\n"),
             "broken local anchor": ("README.md", readme + "\n[Help](#missing)\n"),
             "anchor from a code block": ("README.md", readme + "\n[Help](#not-a-heading)\n"),
             "missing file": ("README.md", readme + "\n[Docs](docs/missing.md)\n"),

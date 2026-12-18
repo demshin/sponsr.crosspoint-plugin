@@ -318,7 +318,7 @@ test('the service root reports version and capabilities without a key, configura
     assert.equal(response.headers.get('Cache-Control'), 'no-store');
     assert.deepEqual(await response.json(), {
       service: 'sponsr-crosspoint',
-      version: '0.5.0',
+      version: '0.5.1',
       capabilities: ['catalog', 'bundle', 'epub', 'images', 'history'],
     });
     // Uptime checks use HEAD: same status, no body.
@@ -1018,6 +1018,15 @@ test('history from reader events moves posts between the lists and marks them in
   assert.deepEqual(all.map(post => post.author), [
     '16.12 · Аналитика · скачано', '15.12 · Второй проект · прочитано', '14.12 · Аналитика', undefined,
   ]);
+  const english = await worker.fetch(new Request('https://reader.example/posts?project=all&page=1&limit=10&layout=project', {
+    headers: { Authorization: 'Bearer ' + env.BRIDGE_TOKEN, 'X-Sponsr-Language': 'en' },
+  }), env);
+  const translated = (await english.json()).posts;
+  assert.deepEqual(translated.map(p => p.author), [
+    '16.12 · Аналитика · downloaded', '15.12 · Второй проект · read', '14.12 · Аналитика', undefined,
+  ]);
+  const identity = ({ id, title, folder, files }) => ({ id, title, folder, files });
+  assert.deepEqual(translated.map(identity), all.map(identity));
   // The mark lives in the second line only, never in the title or the file name.
   assert.equal(all[0].title, 'Первый');
   // A new download always uses a fresh name, even before the first copy is finished.
@@ -1123,4 +1132,36 @@ test('history problems stop the catalog with HISTORY_UNAVAILABLE instead of show
   env.DB.failing = false;
   const responses = await Promise.all([fetchBook(), fetchBook()]);
   assert.deepEqual(responses.map(response => response.status).sort(), [200, 403]);
+});
+
+test('language belongs to each request, with Russian defaults for previous reader configs', async t => {
+  const env = { DB: createTestDB(), BRIDGE_TOKEN: 'test-language', SPONSR_SESSION: 'language-session' };
+  historyFixture(t);
+  const lists = async language => {
+    const headers = { Authorization: 'Bearer ' + env.BRIDGE_TOKEN };
+    if (language !== null) headers['X-Sponsr-Language'] = language;
+    const r = await worker.fetch(new Request('https://reader.example/lists', { headers }), env);
+    assert.equal(r.status, 200);
+    return (await r.json()).lists;
+  };
+  const [en, ru, old, empty, other] = await Promise.all(['en', 'ru', '{cfg.catalog_language}', null, 'de'].map(lists));
+  assert.deepEqual(en.map(p => p.title), ['New', 'All posts', 'Аналитика', 'Второй проект', 'Downloaded', 'Read']);
+  assert.deepEqual(ru.map(p => p.title), ['Новые', 'Вся лента', 'Аналитика', 'Второй проект', 'Скачанные', 'Прочитанные']);
+  assert.deepEqual(en.map(p => p.id), ru.map(p => p.id));
+  for (const fallback of [old, empty, other]) assert.deepEqual(fallback, ru);
+});
+
+test('English error responses retain stable codes and translate upstream details', async t => {
+  const env = { DB: createTestDB(), BRIDGE_TOKEN: 'test-language', SPONSR_SESSION: 'offline-language' };
+  const call = key => worker.fetch(new Request('https://reader.example/lists', {
+    headers: { Authorization: 'Bearer ' + key, 'X-Sponsr-Language': 'en' },
+  }), env);
+  const bad = await (await call('wrong')).json();
+  assert.equal(bad.code, 'BAD_KEY');
+  assert.match(bad.error, /Invalid bridge key/);
+  mockSponsr(t, { refresh() { throw new Error('offline'); } });
+  const offline = await (await call(env.BRIDGE_TOKEN)).json();
+  assert.equal(offline.code, 'UPSTREAM_ERROR');
+  assert.match(offline.error, /no connection/);
+  assert.doesNotMatch(offline.error, /[А-Яа-яЁё]/);
 });

@@ -363,7 +363,7 @@ test('every list id maps onto one Sponsr source and one status filter', () => {
 });
 
 test('the bridge announces the history capability of the 0.5.0 protocol', () => {
-  assert.equal(VERSION, '0.5.0');
+  assert.equal(VERSION, '0.5.1');
   assert.deepEqual(CAPABILITIES, ['catalog', 'bundle', 'epub', 'images', 'history']);
 });
 
@@ -399,8 +399,11 @@ test('every error code used by the bridge has a Russian text and a stable key', 
 });
 
 test('missing translations fall back to Russian and placeholders stay literal', () => {
-  assert.deepEqual(textKeys('en'), []);
-  assert.equal(text('BAD_KEY', {}, 'en'), text('BAD_KEY'));
+  assert.deepEqual(textKeys('en').sort(), textKeys('ru').sort());
+  for (const key of textKeys('en')) {
+    assert.doesNotMatch(text(key, {}, 'en'), /[А-Яа-яЁё]|[{}]|\(\)/, key);
+  }
+  assert.equal(text('BAD_KEY', {}, 'fr'), text('BAD_KEY'));
   assert.equal(text('NO_SUCH_KEY'), 'NO_SUCH_KEY');
   assert.equal(text('PROJECT', { id: '5' }), 'Проект 5');
   const empty = text('SESSION_REJECTED');

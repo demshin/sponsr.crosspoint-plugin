@@ -1,8 +1,8 @@
 {
   "name": "sponsr",
   "title": "Sponsr",
-  "description": "Лента подписок Sponsr, скачивание постов в EPUB и отметки о прочтении.",
-  "version": "0.5.0",
+  "description": "Browse your Sponsr subscriptions, download posts as EPUBs, and track your reading progress.",
+  "version": "0.5.1",
   "author": "demshin",
   "mount": "settings",
   "compatibility": {
