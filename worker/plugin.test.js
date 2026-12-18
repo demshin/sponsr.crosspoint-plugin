@@ -367,7 +367,7 @@ test('the bilingual wizard keeps its draft until the public Test and save action
     for (const label of ru
       ? ['Настроить с нуля', 'У меня уже есть мост', 'Проверить и сохранить']
       : ['Set up from scratch', 'I already have a bridge', 'Test and save']) assert(html.includes(label), label);
-    for (const anchor of ['key', 'sess', 'deploy', 'd1', 'manual-worker', 'pages', 'update']) {
+    for (const anchor of ['key', 'sess', 'deploy', 'd1', 'manual-worker', 'pages', 'update', 'connect', 'use']) {
       const guide = ru ? '/blob/v0.5.3/README.ru.md' : '/tree/v0.5.3';
       assert(html.includes(guide + '#' + anchor + '"'), anchor);
     }
@@ -633,6 +633,15 @@ test('the key is sent only after the address answers as the Sponsr bridge', asyn
   }
 });
 
+test('connecting a fresh reader to an existing bridge explains the default reading path', async () => {
+  const h = await ready();
+  fill(h, ORIGIN, KEY);
+  await h.click('save');
+  assert.equal(h.elements.firstPost.hidden, false);
+  assert.match(h.elements.firstPostCatalog.textContent, /Plugins → Sponsr → «Новые».*«Вся лента»/);
+  assert.match(h.elements.firstPostFolder.textContent, /\/sponsr/);
+});
+
 test('saving writes the checked bridge and keeps fields from an older config', async () => {
   const h = await ready({ config: { worker_url: 'https://old.example/', token: SAVED_KEY, legacy: 'keep' } });
   fill(h, ' bridge.example.workers.dev/ ', KEY);
@@ -644,8 +653,8 @@ test('saving writes the checked bridge and keeps fields from an older config', a
   assert.deepEqual(h.writes, [[PATH, { catalog_language: 'ru', worker_url: ORIGIN, token: KEY, legacy: 'keep' }]]);
   assert.match(h.status(), /^Настройки сохранены\. Проектов в подписках: 2\./);
   assert.match(h.details(), /все функции плагина/);
-  assert.match(h.elements.firstPostCatalog.textContent, /Plugins → Sponsr → «Новые».*«Вся лента»/);
-  assert.match(h.elements.firstPostFolder.textContent, /\/sponsr/);
+  assert.equal(h.elements.connection.hidden, false);
+  assert.equal(h.elements.firstPost.hidden, true);
   assert.equal(h.elements.helpUpdate.hidden, true);
   assert.equal(h.elements.versions.textContent, 'Версия плагина: 0.5.3. Версия моста: 0.5.3.');
   assert.equal(h.elements.token.value, '');
@@ -732,7 +741,8 @@ test('changing the saved address shows a warning, keeps the saved key back and n
   assert.match(h.status(), /^Настройки сохранены/);
   assert(!h.fetches.some(url => /events/.test(url)), 'the event queue is never read');
   // The new address is now the saved one; going back to the old one warns again.
-  await h.click('editSettings');
+  assert.equal(h.elements.connection.hidden, false);
+  assert.equal(h.elements.firstPost.hidden, true);
   assert.equal(warning.hidden, true);
   h.elements.address.value = ORIGIN;
   await h.fire('address', 'input');
@@ -1457,7 +1467,8 @@ test('resource folder names are allowed below a normal library root, including a
   h.elements.folder.value = dest_dir;
   await h.click('save');
   assert.deepEqual(h.writes, [[PATH, { ...config, dest_dir }]]);
-  await h.click('editSettings');
+  assert.equal(h.elements.firstPost.hidden, true, 'editing the folder should not restart onboarding');
+  assert.equal(h.elements.connection.hidden, false);
   h.elements.folder.value += 'x';
   await h.click('save');
   assert.equal(h.writes.length, 1);

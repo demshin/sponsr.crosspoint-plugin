@@ -49,6 +49,8 @@ def root_readme(version):
         "Bind the [history database](#база-для-истории).\n\n"
         '<a id="d1"></a>\n### База для истории\n\n'
         '<a id="manual-worker"></a>\n### Manual setup\n\n'
+        '<a id="connect"></a>\n### Configure the reader\n\n'
+        '<a id="use"></a>\n### Reading\n\n'
         '<a id="pages"></a>\n## Если workers.dev недоступен\n\n'
         f"Upload `sponsr-pages-{version}.zip`.\n\n"
         '<a id="update"></a>\n## Обновление\n\n'
@@ -477,6 +479,8 @@ class ReleaseTests(unittest.TestCase):
             "missing help anchor": ("README.md", readme.replace('<a id="update"></a>\n', "")),
             "missing wizard anchor": ("README.ru.md", readme.replace('<a id="sess"></a>\n', "")),
             "missing key recovery": ("README.md", readme.replace('<a id="key-recovery"></a>\n', "")),
+            "missing connection guide": ("README.md", readme.replace('<a id="connect"></a>\n', "")),
+            "missing reading guide": ("README.ru.md", readme.replace('<a id="use"></a>\n', "")),
             "no deploy button": ("README.md", readme.replace(release.DEPLOY_URL, "https://example.invalid/?url=")),
             "deploy button from an old branch": ("README.md", readme.replace(button, DEPLOY_BRANCH + "1.2.2/worker")),
             "deploy button from a tag": ("README.md", readme.replace(button, GUIDE + VERSION + "/worker")),

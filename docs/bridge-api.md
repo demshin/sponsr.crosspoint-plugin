@@ -27,7 +27,7 @@ EPUB, состояние сессии или историю D1.
 1. До отправки ключа настройки проверяют ответ `GET /`.
 
    ```json
-   {"service":"sponsr-crosspoint","version":"0.5.2","capabilities":["catalog","bundle","epub","images","history"]}
+   {"service":"sponsr-crosspoint","version":"0.5.3","capabilities":["catalog","bundle","epub","images","history"]}
    ```
 
 2. С ключом `GET /lists` проверяет доступ к подпискам и готовность истории.

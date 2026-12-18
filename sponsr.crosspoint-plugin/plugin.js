@@ -701,6 +701,10 @@ CrossPoint.registerPlugin(async (container, api) => {
     return { origin: url.origin, hostname: url.hostname };
   }
 
+  function hasSavedKey() {
+    return typeof saved.token === 'string' && KEY_PATTERN.test(saved.token);
+  }
+
   // The saved address as the reader uses it, including a legacy non-HTTPS one.
   function savedBridge() {
     if (typeof saved.worker_url !== 'string') return '';
@@ -724,7 +728,7 @@ CrossPoint.registerPlugin(async (container, api) => {
     const changed = Boolean(previous && typed.origin && typed.origin !== previous);
     el.originWarning.textContent = changed ? t('address.changed', { saved: previous }) : '';
     el.originWarning.hidden = !changed;
-    const keepsKey = typed.origin && typed.origin === previous && typeof saved.token === 'string' && KEY_PATTERN.test(saved.token);
+    const keepsKey = typed.origin && typed.origin === previous && hasSavedKey();
     el.token.placeholder = keepsKey ? t('token.saved') : '';
   }
 
@@ -971,11 +975,13 @@ CrossPoint.registerPlugin(async (container, api) => {
         el.keyBox.hidden = true;
         el.address.value = target.origin;
         updateOriginWarning();
-        const lists = target.language === 'en' ? { fresh: 'New', all: 'All posts' } : { fresh: '«Новые»', all: '«Вся лента»' };
-        el.firstPostCatalog.textContent = t('first.catalog', lists);
-        el.firstPostFolder.textContent = t('first.folder', { folder: saved.dest_dir ?? '/sponsr' });
         hasSettings = true;
-        showScreen('firstPost');
+        if (flow !== 'settings') {
+          const lists = target.language === 'en' ? { fresh: 'New', all: 'All posts' } : { fresh: '«Новые»', all: '«Вся лента»' };
+          el.firstPostCatalog.textContent = t('first.catalog', lists);
+          el.firstPostFolder.textContent = t('first.folder', { folder: saved.dest_dir ?? '/sponsr' });
+          showScreen('firstPost');
+        }
       }
       reportSuccess(service, catalog, store);
     } catch {
@@ -1014,8 +1020,7 @@ CrossPoint.registerPlugin(async (container, api) => {
       showVersions();
     }
     updateOriginWarning();
-    const hasSavedKey = typeof saved.token === 'string' && saved.token !== '';
-    const status = hasSavedKey ? t('key.generated') + ' ' + t('key.keepsSaved') : t('key.generated');
+    const status = hasSavedKey() ? t('key.generated') + ' ' + t('key.keepsSaved') : t('key.generated');
     show(status, clearAddress ? [t('key.addressCleared')] : []);
   }
 
@@ -1091,8 +1096,7 @@ CrossPoint.registerPlugin(async (container, api) => {
     saved = initial.config;
     // Pre-0.5.1 readers have no catalog_language. Keep their existing Russian catalog.
     restoreSavedFields(initial.state === 'missing' ? locale : 'ru');
-    const hasKey = typeof saved.token === 'string' && KEY_PATTERN.test(saved.token);
-    hasSettings = hasKey && el.address.value.startsWith('https://');
+    hasSettings = hasSavedKey() && el.address.value.startsWith('https://');
     flow = hasSettings ? 'settings' : 'existing';
     if (initial.state === 'missing') {
       show('');

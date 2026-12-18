@@ -27,7 +27,7 @@ DEPLOY_URL = "https://deploy.workers.cloudflare.com/?url="
 # The Deploy button clones only this folder, so it must run on its own.
 WORKER_DIR = "worker"
 # plugin.js builds these help links at run time; the README must keep the anchors.
-HELP_ANCHORS = ("setup", "key", "key-recovery", "sess", "deploy", "d1", "manual-worker", "pages", "update")
+HELP_ANCHORS = ("setup", "key", "key-recovery", "sess", "deploy", "d1", "manual-worker", "connect", "use", "pages", "update")
 PAGES_ASSET = "sponsr-pages"
 REPO_LINK = re.compile(re.escape(REPO_URL) + r"/(?:tree|blob)/([^/#\s)\"'`>]+)([^#\s)\"'`>]*)(?:#([^\s)\"'`>]+))?")
 DEPLOY_LINK = re.compile(re.escape(DEPLOY_URL) + r"[^)\s\"'`>]*")
@@ -43,7 +43,7 @@ NOTES = "release-notes.md"
 MANIFEST_LIMIT = 8 * 1024
 # Plugin Hub only publishes UTF-8 details declared next to the manifest.
 DETAILS_FILE = "DETAILS.md"
-DETAILS_LIMIT = 16 * 1024
+DETAILS_LIMIT = 16 * 1024  # MAX_DETAILS_SOURCE_BYTES in Plugin Hub's tools/build_catalog.py
 # A fixed timestamp keeps archives byte-identical between builds.
 ZIP_DATE = (1980, 1, 1, 0, 0, 0)
 SEMVER = r"(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)"
