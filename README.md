@@ -352,13 +352,13 @@ tell you when to [renew your session](#session).
 to revoke the old key. Connect the reader with a [new key](#key) and save
 the address again.
 
-**Which devices have been tested?** Setup and connection were tested with
-Sponsr 0.5.0 on an **Xteink X4 Pro running CrossPoint 2.1.0** on December 16,
-2026. Rejection of demo secrets was tested locally afterwards. The bilingual
-0.5.1 build still needs an on-device check. Other devices need
+**Which devices have been tested?** We upgraded an **Xteink X4 Pro running
+CrossPoint 2.1.0** from Sponsr 0.5.0 to 0.5.1. Through the reader’s HTTP
+relay, the same subscriptions appeared in both Russian and English.
+The saved settings, key, event queue and books stayed intact. Other devices need
 `catalog.lists`, `catalog.list_index_mapping` and `catalog.bundle_install`.
 
-[0.5.0 verification notes in Russian](docs/verification-0.5.0.md) · [CI status](https://github.com/demshin/sponsr.crosspoint-plugin/actions/workflows/check.yml)
+Verification notes in Russian for [0.5.1](docs/plan-0.5.1.md) and [0.5.0](docs/verification-0.5.0.md) · [CI status](https://github.com/demshin/sponsr.crosspoint-plugin/actions/workflows/check.yml)
 
 ## Data and limitations
 

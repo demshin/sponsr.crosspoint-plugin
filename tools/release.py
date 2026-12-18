@@ -554,7 +554,7 @@ def release_notes(version, plugin_zip, pages_zip, capabilities, worker, bridge):
         "",
         "## Русский",
         "",
-        f"Плагин {version} работает только с мостом {version}. Смешанные версии не поддерживаются. "
+        f"Используй плагин {version} с мостом {version}. Смешанные версии не поддерживаются. "
         f"Мост сообщает возможности {caps}.",
         "",
         "## Первая установка",

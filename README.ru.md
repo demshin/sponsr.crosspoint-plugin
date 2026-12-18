@@ -344,13 +344,14 @@ python3 tools/set-sponsr-session.py --name ИМЯ_ТВОЕГО_WORKER
 Прежний ключ перестанет работать. Для подключения ридера используй
 [новый ключ](#key) и повторно сохрани адрес моста.
 
-**Какие устройства проверены?** Двуязычную сборку 0.5.1 ещё нужно проверить на устройстве. 16 декабря 2026 года проверили установку
-Sponsr 0.5.0 и подключение на **Xteink X4 Pro с CrossPoint 2.1.0**.
-Отказ при демонстрационных секретах проверили позже локально.
+**Какие устройства проверены?** На **Xteink X4 Pro с CrossPoint 2.1.0**
+обновили Sponsr с 0.5.0 до 0.5.1. Запросы через ридер вернули одинаковые
+подписки в русском и английском меню. Настройки, ключ, очередь событий
+и книги сохранились.
 Для других устройств нужны возможности API `catalog.lists`,
 `catalog.list_index_mapping` и `catalog.bundle_install`.
 
-[Подробности проверок](docs/verification-0.5.0.md) · [Статус CI](https://github.com/demshin/sponsr.crosspoint-plugin/actions/workflows/check.yml)
+[Проверка 0.5.1](docs/plan-0.5.1.md) · [Проверка 0.5.0](docs/verification-0.5.0.md) · [Статус CI](https://github.com/demshin/sponsr.crosspoint-plugin/actions/workflows/check.yml)
 
 ## Данные и ограничения
 
