@@ -2,15 +2,17 @@
 
 Download posts from your Sponsr subscriptions as EPUBs. To get started,
 you’ll need a computer with a browser and a Cloudflare account for your
-personal bridge. [Setup guide](https://github.com/demshin/sponsr.crosspoint-plugin/tree/v0.5.1#setup).
+personal bridge. [Setup guide](https://github.com/demshin/sponsr.crosspoint-plugin/tree/v0.5.2#setup).
 
 1. Open File Transfer on your reader and visit the address it shows.
 2. In Plugins → Sponsr, generate a key and save it in a password manager.
-   Deploy bridge 0.5.1 with D1, enter its HTTPS address, choose a catalog
+   Deploy bridge 0.5.2 with D1, enter its HTTPS address, choose a catalog
    language and select Test and save.
 3. Exit File Transfer. Open Home → Plugins → Sponsr and select New or
    a project. Selecting a post starts a download.
-4. Go to Browse Files → sponsr → project folder and open the EPUB.
+4. Open the EPUB in Browse Files under the project folder. The default base
+   folder is /sponsr. Change Download folder in Plugins → Sponsr and select
+   Test and save. Clear the field to reset it. Existing books stay in place.
 
 After sync, Downloaded shows unfinished articles. Close a book on its last
 page to move it to Read. Download it again to start over, or open the saved
@@ -26,15 +28,18 @@ If a problem persists, test the connection in the web settings.
 
 Скачивай статьи из подписок в EPUB. Для первой настройки нужны компьютер
 с браузером и аккаунт Cloudflare. Личный мост работает в твоём
-аккаунте Cloudflare. [Инструкция по установке](https://github.com/demshin/sponsr.crosspoint-plugin/blob/v0.5.1/README.ru.md#setup).
+аккаунте Cloudflare. [Инструкция по установке](https://github.com/demshin/sponsr.crosspoint-plugin/blob/v0.5.2/README.ru.md#setup).
 
 1. Открой File Transfer на ридере и перейди по показанному адресу в браузере.
 2. В Plugins → Sponsr создай ключ и сохрани его в менеджере паролей.
-   Разверни мост 0.5.1 с базой D1 и вставь его
+   Разверни мост 0.5.2 с базой D1 и вставь его
    HTTPS-адрес. Выбери язык каталога и нажми «Проверить и сохранить».
 3. Выйди из File Transfer. Открой Home → Plugins → Sponsr, выбери «Новые»
    или проект. Выбор поста запускает скачивание.
-4. Открой Browse Files → sponsr → папка проекта и выбери EPUB.
+4. В Browse Files открой EPUB в папке проекта. По умолчанию проекты лежат
+   в /sponsr. Чтобы изменить путь, заполни «Папка загрузки на SD-карте»
+   в Plugins → Sponsr и нажми «Проверить и сохранить». Очисти поле для
+   возврата к /sponsr. Старые книги останутся на месте.
 
 После синхронизации в «Скачанных» видны недочитанные статьи.
 Если закрыть книгу на последней странице, она перейдёт в «Прочитанные».

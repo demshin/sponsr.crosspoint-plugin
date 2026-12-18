@@ -114,6 +114,20 @@ test('colliding post ids in different projects get distinct copy codes', async (
   assert.equal((await state(db, second, 456)).status, 'new');
 });
 
+test('changing the base folder and moving a file to Read preserve copy identity', async () => {
+  const db = createTestDB();
+  await state(db, 1, 456);
+  await issue(db, 1, 456);
+  await deliver(db, { id: 'd1', meta: '1-456-1', path: bookPath(456, 1, '/Книги/Статьи/snmi') });
+  assert.equal((await state(db, 1, 456)).status, 'downloaded');
+  await deliver(db, { id: 'x1', kind: 'exit', meta: '1-456-1', path: bookPath(456, 1, '/Read') });
+  assert.equal((await state(db, 1, 456)).status, 'read');
+  await issue(db, 1, 456);
+  await deliver(db, { id: 'd2', meta: '1-456-2', path: bookPath(456, 2) });
+  await deliver(db, { id: 'late', kind: 'exit', meta: '1-456-1', path: bookPath(456, 1, '/Книги/Статьи/snmi') });
+  assert.equal((await state(db, 1, 456)).status, 'downloaded');
+});
+
 test('download, read and re-download walk through the post history', async () => {
   const db = createTestDB();
   assert.deepEqual(await state(db, 1, 456), { copy: 1, status: 'new' });

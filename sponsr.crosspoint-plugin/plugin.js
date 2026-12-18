@@ -1,7 +1,7 @@
 // Settings card for the CrossPoint web interface. Everything lives inside the
 // callback: plugin scripts share one page, so top-level names could collide.
 CrossPoint.registerPlugin(async (container, api) => {
-  const PLUGIN_VERSION = '0.5.1';
+  const PLUGIN_VERSION = '0.5.2';
   const SERVICE_ID = 'sponsr-crosspoint';
   const HELP_REFS = { setup: 'helpSetup', update: 'helpUpdate', pages: 'helpPages' };
   const KEY_PATTERN = /^[A-Za-z0-9._~-]{32,128}$/;
@@ -11,7 +11,7 @@ CrossPoint.registerPlugin(async (container, api) => {
   const KNOWN_CODES = [
     'NOT_CONFIGURED', 'BAD_KEY', 'SESSION_REJECTED', 'RATE_LIMITED', 'UPSTREAM_ERROR', 'BAD_RESPONSE', 'HISTORY_UNAVAILABLE',
   ];
-  // The 0.5.1 catalog order: "new", "all", one row per project, "downloaded", "read".
+  // The 0.5.2 catalog order: "new", "all", one row per project, "downloaded", "read".
   const SERVICE_LISTS = ['new', 'all', 'downloaded', 'read'];
   // Bridge 0.3.0 reports Sponsr throttling only as HTTP 503 with this exact text.
   const LEGACY_RATE_LIMITED = 'Sponsr ограничил частоту запросов. Повторите позже.';
@@ -54,7 +54,7 @@ CrossPoint.registerPlugin(async (container, api) => {
   ].join('');
   // Features are compared with the bridge capabilities; the version only hints
   // which part of the paired release to update. A bridge missing a required
-  // feature cannot serve device.json 0.5.1, so the key is never sent to it.
+  // feature cannot serve device.json 0.5.2, so the key is never sent to it.
   const FEATURES = [
     { name: 'feature.catalog', requires: ['catalog'] },
     { name: 'feature.download', requires: ['bundle', 'epub'] },
@@ -98,6 +98,13 @@ CrossPoint.registerPlugin(async (container, api) => {
       'copy.manual': 'Your browser blocked copying. Press Ctrl+C (⌘C on Mac) to copy the selected key, or select it manually.',
       'bridge.heading': '2. Connection',
       'language.label': 'Catalog language on the reader',
+      'folder.label': 'Download folder on the SD card',
+      'folder.hint': 'Leave blank for /sponsr or enter a folder such as /Books/Articles. Each project gets a subfolder. Existing books stay where they are.',
+      'stage.folder': 'download folder',
+      'error.folder.invalid.cause': 'This folder is not a valid download location.',
+      'error.folder.invalid.fix': 'Use / or a folder such as /Books/Articles. Avoid hidden folders, system folders, special characters and double dots.',
+      'error.save.tooLarge.cause': 'The settings exceed the reader’s 2 KB limit.',
+      'error.save.tooLarge.fix': 'Shorten the folder path or check config.json for unused fields.',
       'address.label': 'Bridge address',
       'address.placeholder': 'https://sponsr-bridge.example.workers.dev',
       'address.changed': 'This address differs from the saved address {saved}.\n'
@@ -225,6 +232,13 @@ CrossPoint.registerPlugin(async (container, api) => {
       'copy.manual': 'Браузер не разрешил копирование. Ключ выделен: нажми Ctrl+C (на Mac ⌘C) или выдели его вручную.',
       'bridge.heading': '2. Подключение',
       'language.label': 'Язык каталога на ридере',
+      'folder.label': 'Папка загрузки на SD-карте',
+      'folder.hint': 'Оставь поле пустым для /sponsr или укажи, например, /Книги/Статьи. У каждого проекта будет своя подпапка. Старые книги останутся на месте.',
+      'stage.folder': 'папка загрузки',
+      'error.folder.invalid.cause': 'в эту папку нельзя скачивать статьи.',
+      'error.folder.invalid.fix': 'Укажи / или путь вроде /Книги/Статьи. Избегай скрытых и системных папок, спецсимволов и двух точек подряд.',
+      'error.save.tooLarge.cause': 'размер настроек превышает лимит ридера в 2 КБ.',
+      'error.save.tooLarge.fix': 'Сократи путь или проверь, нет ли в config.json лишних полей.',
       'address.label': 'Адрес моста',
       'address.placeholder': 'https://sponsr-bridge.example.workers.dev',
       'address.changed': 'Внимание: адрес отличается от сохранённого моста {saved}.\n'
@@ -379,6 +393,9 @@ CrossPoint.registerPlugin(async (container, api) => {
     '<h3>' + esc(t('bridge.heading')) + '</h3>',
     field(t('language.label'), '<select class="sponsr-cp-input" data-ref="language">'
       + '<option value="ru" lang="ru">Русский</option><option value="en" lang="en">English</option></select>'),
+    field(t('folder.label'), '<input class="sponsr-cp-input" data-ref="folder" type="text" placeholder="/sponsr"'
+      + ' spellcheck="false" autocapitalize="off" aria-describedby="sponsr-folder-hint">'),
+    '<p id="sponsr-folder-hint" class="sponsr-cp-hint">' + esc(t('folder.hint')) + '</p>',
     field(t('address.label'), '<input class="sponsr-cp-input" data-ref="address" name="address" type="url" inputmode="url"'
       + ' spellcheck="false" autocapitalize="off" placeholder="' + esc(t('address.placeholder')) + '">'),
     '<p class="sponsr-cp-warning" data-ref="originWarning" role="alert" hidden></p>',
@@ -399,7 +416,7 @@ CrossPoint.registerPlugin(async (container, api) => {
 
   const el = {};
   for (const ref of ['form', 'fields', 'generate', 'keyBox', 'generated', 'copy', 'language', 'address', 'originWarning', 'token', 'check',
-    'status', 'details', 'helpSetup', 'helpUpdate', 'helpPages', 'versions']) {
+    'folder', 'status', 'details', 'helpSetup', 'helpUpdate', 'helpPages', 'versions']) {
     el[ref] = container.querySelector('[data-ref="' + ref + '"]');
   }
 
@@ -507,6 +524,22 @@ CrossPoint.registerPlugin(async (container, api) => {
     el.originWarning.hidden = !changed;
   }
 
+  // CrossPoint falls back to the manifest if it rejects dest_dir. Catch unsafe FAT paths before saving.
+  function downloadFolder(value) {
+    const raw = value.trim();
+    if (!raw) return '';
+    if (/[\x00-\x1f\x7f<>:"\\|?*]/.test(value) || raw.includes('..')) return null;
+    const parts = raw.split('/').filter(Boolean);
+    // CrossPoint's LibraryBuilder skips these roots, including their subfolders.
+    const skippedRoots = ['fonts', 'dictionaries', 'plugins', 'sleep', 'sleep-overlay'];
+    if (skippedRoots.includes(parts[0]?.toLowerCase())) return null;
+    for (const part of parts) {
+      if (part.startsWith('.') || part.endsWith('.') || part !== part.trim() ||
+          part.length > 255 || /~[0-9]/.test(part)) return null;
+    }
+    return '/' + parts.join('/');
+  }
+
   function readTarget() {
     const address = parseAddress(el.address.value);
     if (address.error) return { error: address.error, field: el.address };
@@ -518,8 +551,10 @@ CrossPoint.registerPlugin(async (container, api) => {
       token = saved.token;
     }
     if (!KEY_PATTERN.test(token)) return { error: typed ? 'token.invalid' : 'token.empty', field: el.token };
+    const folder = downloadFolder(el.folder.value);
+    if (folder === null) return { error: 'folder.invalid', field: el.folder };
     const language = el.language.value === 'en' ? 'en' : 'ru';
-    return { origin: address.origin, hostname: address.hostname, token, language };
+    return { origin: address.origin, hostname: address.hostname, token, language, folder };
   }
 
   // Runs without the key: we only send it once we know the address is our bridge.
@@ -621,13 +656,19 @@ CrossPoint.registerPlugin(async (container, api) => {
     const current = await readConfig();
     if (current.state === 'failed') return failure('save', 'save.readFailed');
     const config = { ...current.config, worker_url: target.origin, token: target.token, catalog_language: target.language };
+    if (target.folder && target.folder !== '/sponsr') config.dest_dir = target.folder;
+    else delete config.dest_dir;
+    const json = JSON.stringify(config);
+    // PluginHttp loads the whole config (including the token) from a 2 KiB file.
+    if (new TextEncoder().encode(json).length > 2048) return failure('save', 'save.tooLarge');
     try {
-      const written = await api.writeFile(configPath, toBase64(JSON.stringify(config)));
+      const written = await api.writeFile(configPath, toBase64(json));
       if (written === false) return failure('save', 'save.writeFailed');
     } catch {
       return failure('save', 'save.writeFailed');
     }
     saved = config;
+    el.folder.value = config.dest_dir ?? '';
     return { ok: true };
   }
 
@@ -678,6 +719,7 @@ CrossPoint.registerPlugin(async (container, api) => {
   }
 
   function clearInvalid() {
+    el.folder.removeAttribute('aria-invalid');
     el.address.removeAttribute('aria-invalid');
     el.token.removeAttribute('aria-invalid');
   }
@@ -694,7 +736,7 @@ CrossPoint.registerPlugin(async (container, api) => {
     const target = readTarget();
     if (target.error) {
       busy = false;
-      reportFailure({ stage: 'address', error: target.error }, store);
+      reportFailure({ stage: target.field === el.folder ? 'folder' : 'address', error: target.error }, store);
       target.field.setAttribute('aria-invalid', 'true');
       target.field.focus?.();
       return;
@@ -812,6 +854,7 @@ CrossPoint.registerPlugin(async (container, api) => {
   show(t('progress.load'));
   const initial = await readConfig();
   saved = initial.config;
+  el.folder.value = typeof saved.dest_dir === 'string' ? saved.dest_dir : '';
   // Pre-0.5.1 readers have no catalog_language. Keep their existing Russian catalog.
   el.language.value = initial.state === 'missing' ? locale : (saved.catalog_language === 'en' ? 'en' : 'ru');
   const savedOrigin = originOf(saved.worker_url);

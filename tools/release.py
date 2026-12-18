@@ -546,13 +546,17 @@ def release_notes(version, plugin_zip, pages_zip, capabilities, worker, bridge):
         f"[English setup]({guide}#setup) · [Pages]({guide}#pages) · [Update]({guide}#update) · [Русский]({russian})",
         "",
         "Browse Sponsr subscriptions and download EPUBs in CrossPoint. Web settings follow the browser language. "
-        "Choose English or Russian for the reader catalog in **Plugins → Sponsr** and select **Test and save**.",
+        "In **Plugins → Sponsr**, choose English or Russian and set the **Download folder on the SD card**. "
+        "Select **Test and save**. Leave the folder blank to use `/sponsr`. Existing books stay in place.",
         "",
         f"For an existing installation, update your current Worker to {version} first, then update the plugin. "
         "Keep your D1 binding, secrets, `config.json`, `events.jsonl` and books. "
         "You can keep the saved bridge key by leaving its field blank at the same address.",
         "",
         "## Русский",
+        "",
+        "В **Plugins → Sponsr** можно выбрать папку загрузки. Оставь поле пустым для `/sponsr`. "
+        "Старые книги останутся на месте, отметки о чтении сохранятся.",
         "",
         f"Используй плагин {version} с мостом {version}. Смешанные версии не поддерживаются. "
         f"Мост сообщает возможности {caps}.",

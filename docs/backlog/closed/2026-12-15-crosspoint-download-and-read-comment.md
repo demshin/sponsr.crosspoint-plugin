@@ -4,7 +4,7 @@ scope: .
 kind: task
 added: 2026-12-15
 found-in: Подготовка Sponsr CrossPoint к публикации
-status: open
+status: done
 jira:
 ---
 
@@ -32,3 +32,9 @@ jira:
 [issue]: https://github.com/crosspoint-reader/crosspoint-reader/issues/4138
 [pr]: https://github.com/crosspoint-reader/crosspoint-reader/pull/4492
 [ui]: https://github.com/crosspoint-reader/crosspoint-reader/issues/4649
+
+## Закрыто
+
+2026-12-18 · done
+
+17 декабря опубликовали [предложение](https://github.com/crosspoint-reader/crosspoint-reader/discussions/4853) и [комментарий](https://github.com/crosspoint-reader/crosspoint-reader/discussions/4853#discussioncomment-20487854). Изменение прошивки ведётся отдельно в форке CrossPoint.

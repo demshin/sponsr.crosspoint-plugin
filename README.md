@@ -42,7 +42,7 @@ session stays in a Worker secret. The reader uses a separate bridge key.
 
 1. Enable **Settings → Connectivity → Plugins** on the reader.
 2. Install **Plugin Hub → Community Plugins → Sponsr**. For manual installation,
-   download `sponsr.crosspoint-plugin-0.5.1.zip` from
+   download `sponsr.crosspoint-plugin-0.5.2.zip` from
    [Releases](https://github.com/demshin/sponsr.crosspoint-plugin/releases)
    and extract it into `/.crosspoint/plugins/` on the SD card.
    Check that `/.crosspoint/plugins/sponsr/manifest.json` exists.
@@ -89,9 +89,9 @@ repositories and screenshots.
 **Already have a bridge?** Follow the [update instructions](#update) to keep
 your address and history. Use the button below only for a new installation.
 
-[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/demshin/sponsr.crosspoint-plugin/tree/release-0.5.1/worker)
+[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/demshin/sponsr.crosspoint-plugin/tree/release-0.5.2/worker)
 
-The button uses the `release-0.5.1` branch. If the form won’t open, use the
+The button uses the `release-0.5.2` branch. If the form won’t open, use the
 [manual installation instructions](#manual-worker).
 
 1. Open the button in a new tab. Sign in to Cloudflare, connect GitHub or
@@ -141,7 +141,7 @@ Use a separate bridge and database for each Sponsr account.
 
 1. Download `sponsr-worker.js` and `SHA256SUMS` from the same
    [release](https://github.com/demshin/sponsr.crosspoint-plugin/releases).
-   Before publication use the files in `dist/preview-051/` from a
+   Before publication use the files in `dist/preview-052/` from a
    [local build](#dev). Compare the Worker’s SHA-256 with the entry in `SHA256SUMS`.
 2. In Cloudflare, open **Workers & Pages → Create application → Start with Hello World**.
    Choose an unused name and select **Deploy**.
@@ -188,8 +188,8 @@ file names, reading positions or history.
 Cloudflare Pages provides a second address for the same bridge. Deploy the
 Worker first.
 
-1. Get `sponsr-pages-0.5.1.zip` from the same release or from
-   `dist/preview-051/` after a [local build](#dev). The ZIP contains
+1. Get `sponsr-pages-0.5.2.zip` from the same release or from
+   `dist/preview-052/` after a [local build](#dev). The ZIP contains
    `_worker.js` at the root.
 2. Go to **Workers & Pages → Create application → Pages → Upload assets**.
    Create a project with a unique name, upload the ZIP and deploy.
@@ -215,9 +215,19 @@ working once the new secret takes effect. Keep the same `SPONSR_SESSION` and D1 
 | **Downloaded** | Posts you’ve downloaded but haven’t finished |
 | **Read** | Posts you closed on the last page |
 
-The second line shows the UTC date and project name. Each project has a folder
+The second line shows the UTC date and project name. By default, each project has a folder
 such as `/sponsr/marahovsky/`. In `2026-12-16 Итоги дня [456-1].epub`,
 `456` identifies the post and `1` identifies this copy.
+
+<a id="folder"></a>
+
+**Download folder.** Open **File Transfer → Plugins → Sponsr** in your
+browser. In **Download folder on the SD card**, enter a path such as
+`/Books/Articles` and select **Test and save**. A new download from
+`snmi` will go to `/Books/Articles/snmi/`, whether you chose it in a feed
+or a project. Use `/` for project folders at the root of the card. Clear
+the field and save to restore `/sponsr`. Existing books and reading history
+stay in place. The connection test does not check SD card permissions.
 
 **Selecting a post always downloads it.** To continue reading, open the
 saved EPUB in **Browse Files**. To start over, download the article again
@@ -252,7 +262,7 @@ The lists reflect updates after the reader sends them.
 
 Use the plugin and bridge from the same [release](https://github.com/demshin/sponsr.crosspoint-plugin/releases).
 Back up your Worker code and the plugin folder first. The English catalog
-requires Worker 0.5.1. An older bridge continues to return Russian labels.
+requires Worker 0.5.1 or later. An older bridge continues to return Russian labels.
 
 1. Open **your existing Worker** and check its [D1 binding](#d1). If the
    binding is missing, reconnect the database that holds your history.
@@ -338,7 +348,7 @@ choose **Rollback**. Restore the matching plugin version. Keep the current
 | Missing subscriptions | Check your Sponsr account and **All posts**. Some posts require a higher subscription tier. |
 | Status hasn’t changed | Put the reader to sleep near a saved Wi-Fi network, then reopen the list. If updates are still pending, enter and exit **File Transfer → Join a Network**. Other plugins can delay delivery. |
 | Missing `.epub.meta.json` | Without this companion file the reader cannot queue updates. Check free space, reopen the list and download the post again. Keep both files together. |
-| Catalog still in Russian | Check that the Worker runs 0.5.1, select **English**, then **Test and save** and reopen Sponsr on the reader. |
+| Catalog still in Russian | Check that the Worker runs 0.5.1 or later, select **English**, then **Test and save** and reopen Sponsr on the reader. |
 
 ## Frequently asked questions
 
@@ -388,12 +398,12 @@ in Russian. Run the following from the repository root with Node.js 24 and Pytho
 npm --prefix worker ci
 npm --prefix worker test
 python3 -B -m unittest discover -s tools -p 'test_*.py'
-python3 -B tools/release.py check --tag v0.5.1
-python3 -B tools/release.py build --tag v0.5.1 --out dist/preview-051
+python3 -B tools/release.py check --tag v0.5.2
+python3 -B tools/release.py build --tag v0.5.2 --out dist/preview-052
 ```
 
 The local build writes the plugin ZIP, Worker module, Pages ZIP,
-`SHA256SUMS` and release notes to `dist/preview-051/`. It publishes nothing.
+`SHA256SUMS` and release notes to `dist/preview-052/`. It publishes nothing.
 See the [0.5.1 plan](docs/plan-0.5.1.md) for the language and upgrade checks.
 
 [MIT license](LICENSE).

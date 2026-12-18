@@ -2,7 +2,7 @@
 title: Убрать подключение к Wi-Fi при засыпании после исправления очереди CrossPoint
 scope: sponsr.crosspoint-plugin
 kind: improvement
-where: sponsr.crosspoint-plugin/device.json:48
+where: sponsr.crosspoint-plugin/device.json:77
 added: 2026-12-16
 found-in: Проверка истории Sponsr 0.5.0 на X4 Pro
 status: open
@@ -40,3 +40,9 @@ Wi-Fi и после переподключения, в том числе с че
 повторную загрузку. Убирать `connect` вместе с подпиской на `sleep.enter`,
 которая сама запрашивает сеть. Проверить, что отметки приходят без File
 Transfer и включения Wi-Fi при засыпании.
+
+## Проверка 2026-12-18
+
+Последний стабильный релиз CrossPoint — 2.1.0. Смежный [#4483](https://github.com/crosspoint-reader/crosspoint-reader/issues/4483) остаётся открытым.
+В Sponsr 0.5.2 сохраняем `connect` и `sleep.enter` до проверки очереди
+на прошивке с изменённой отправкой событий.

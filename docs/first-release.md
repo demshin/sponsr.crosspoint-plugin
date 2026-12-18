@@ -121,4 +121,4 @@ git push origin refs/tags/v0.5.0
 
 - [Выбирать базовую папку для скачивания](backlog/2026-12-16-configurable-download-directory.md).
 - [Убрать подключение к Wi-Fi при засыпании](backlog/2026-12-16-crosspoint-catalog-event-sync.md) после исправления очереди CrossPoint.
-- [Вернуться к предложению Download & Read для CrossPoint](backlog/2026-12-15-crosspoint-download-and-read-comment.md).
+- [Предложение Download & Read опубликовано](backlog/closed/2026-12-15-crosspoint-download-and-read-comment.md).

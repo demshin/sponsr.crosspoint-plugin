@@ -42,7 +42,7 @@ Worker работает в твоём аккаунте Cloudflare. По запр
 
 1. На ридере включи **Settings → Connectivity → Plugins**.
 2. Установи **Plugin Hub → Community Plugins → Sponsr**. Для ручной установки
-   скачай `sponsr.crosspoint-plugin-0.5.1.zip` со страницы
+   скачай `sponsr.crosspoint-plugin-0.5.2.zip` со страницы
    [Releases](https://github.com/demshin/sponsr.crosspoint-plugin/releases)
    и распакуй в `/.crosspoint/plugins/` на SD-карте. Должен получиться файл
    `/.crosspoint/plugins/sponsr/manifest.json`. До выхода выпуска ZIP можно
@@ -84,12 +84,12 @@ Worker работает в твоём аккаунте Cloudflare. По запр
 <a id="deploy"></a>
 ### 4. Разверни мост
 
-[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/demshin/sponsr.crosspoint-plugin/tree/release-0.5.1/worker)
+[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/demshin/sponsr.crosspoint-plugin/tree/release-0.5.2/worker)
 
 **Уже пользуешься мостом?** Перейди к [обновлению](#update), чтобы сохранить
 адрес и историю. Кнопка нужна только для новой установки.
 
-Кнопка ставит мост из ветки выпуска `release-0.5.1`. Если форма не открывается,
+Кнопка ставит мост из ветки выпуска `release-0.5.2`. Если форма не открывается,
 поставь мост [вручную](#manual-worker).
 
 1. Открой кнопку в новой вкладке. Войди в Cloudflare, подключи GitHub или
@@ -140,7 +140,7 @@ Worker работает в твоём аккаунте Cloudflare. По запр
 
 1. Скачай `sponsr-worker.js` и `SHA256SUMS` из одного
    [выпуска](https://github.com/demshin/sponsr.crosspoint-plugin/releases).
-   До публикации возьми `dist/preview-051/sponsr-worker.js` и `dist/preview-051/SHA256SUMS`
+   До публикации возьми `dist/preview-052/sponsr-worker.js` и `dist/preview-052/SHA256SUMS`
    из [локальной сборки](#dev). Сверь SHA-256 модуля со строкой в `SHA256SUMS`.
 2. В Cloudflare открой **Workers & Pages → Create application → Start with Hello World**.
    Задай имя и нажми **Deploy**.
@@ -181,8 +181,8 @@ Worker работает в твоём аккаунте Cloudflare. По запр
 
 Cloudflare Pages даёт тому же мосту второй адрес. Сначала разверни Worker по шагу 4.
 
-1. Возьми `sponsr-pages-0.5.1.zip` из того же выпуска или
-   `dist/preview-051/sponsr-pages-0.5.1.zip` из [локальной сборки](#dev).
+1. Возьми `sponsr-pages-0.5.2.zip` из того же выпуска или
+   `dist/preview-052/sponsr-pages-0.5.2.zip` из [локальной сборки](#dev).
    В корне архива лежит `_worker.js`.
 2. В Cloudflare открой **Workers & Pages → Create application → Pages →
    Upload assets**. Создай проект с уникальным именем, перетащи ZIP и разверни.
@@ -207,7 +207,17 @@ Cloudflare Pages даёт тому же мосту второй адрес. Сн
 - **Скачанные** собирают статьи, которые ты скачал и ещё не дочитал.
 - **Прочитанные** собирают статьи, закрытые на последней странице.
 
-Под заголовком видны дата по UTC и название проекта. Книги лежат в папках вида
+<a id="folder"></a>
+
+**Папка загрузки.** В браузере открой **File Transfer → Plugins → Sponsr**.
+В поле **Папка загрузки на SD-карте** укажи, например, `/Книги/Статьи`
+и нажми **Проверить и сохранить**. Статьи СНМИ из ленты и из проекта
+попадут в `/Книги/Статьи/snmi/`. Укажи `/`, чтобы папки проектов лежали
+в корне карты. Для возврата к `/sponsr` очисти поле и сохрани настройки.
+Старые книги останутся на месте, история сохранится. Проверка подключения
+не проверяет возможность записи на карту.
+
+Под заголовком видны дата по UTC и название проекта. По умолчанию книги лежат в папках вида
 `/sponsr/marahovsky/` под именами вида `2026-12-16 Итоги дня [456-1].epub`.
 В скобках стоят номер поста и номер копии.
 
@@ -244,7 +254,7 @@ Cloudflare Pages даёт тому же мосту второй адрес. Сн
 ## Обновление
 
 Используй плагин и мост из одного выпуска. Английский каталог требует
-моста 0.5.1. Мост 0.5.0 продолжит выдавать русские названия списков. Перед обновлением
+моста 0.5.1 или новее. Мост 0.5.0 продолжит выдавать русские названия списков. Перед обновлением
 прочитай описание [выпуска](https://github.com/demshin/sponsr.crosspoint-plugin/releases)
 и сохрани прежний код Worker и копию папки плагина.
 
@@ -329,7 +339,7 @@ python3 tools/set-sponsr-session.py --name ИМЯ_ТВОЕГО_WORKER
 | Ссылка на EPUB истекла или уже использована | Ссылка действует до первой выдачи EPUB и не дольше 15 минут. Даже после обрыва скачивания открой список заново и выбери пост. |
 | Подписок меньше, чем ожидалось | Проверь учётную запись и «Всю ленту». Доступ к отдельным постам зависит от уровня подписки. |
 | Отметка не изменилась | Усыпи ридер в зоне сохранённой сети, после пробуждения открой список заново. Если отметка запаздывает, зайди в **File Transfer → Join a Network** и выйди. Другие плагины могут задержать отправку. |
-| Каталог остался русским | Проверь, что версия моста 0.5.1, выбери English, нажми **Проверить и сохранить** и открой каталог заново. |
+| Каталог остался русским | Проверь, что версия моста 0.5.1 или новее, выбери English, нажми **Проверить и сохранить** и открой каталог заново. |
 | У EPUB нет файла `.epub.meta.json` | Без него ридер не поставит отметку в очередь. Проверь место на карте, открой список заново и скачай статью ещё раз. Держи оба файла рядом. |
 
 ## Частые вопросы
@@ -382,11 +392,11 @@ python3 tools/set-sponsr-session.py --name ИМЯ_ТВОЕГО_WORKER
 npm --prefix worker ci
 npm --prefix worker test
 python3 -B -m unittest discover -s tools -p 'test_*.py'
-python3 -B tools/release.py check --tag v0.5.1
-python3 -B tools/release.py build --tag v0.5.1 --out dist/preview-051
+python3 -B tools/release.py check --tag v0.5.2
+python3 -B tools/release.py build --tag v0.5.2 --out dist/preview-052
 ```
 
-В `dist/preview-051/` появятся архив плагина, модуль Worker, архив Pages, контрольные
+В `dist/preview-052/` появятся архив плагина, модуль Worker, архив Pages, контрольные
 суммы `SHA256SUMS` и описание выпуска. Локальная сборка ничего не публикует.
 [План проверки версии 0.5.1](docs/plan-0.5.1.md).
 

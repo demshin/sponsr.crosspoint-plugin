@@ -318,7 +318,7 @@ test('the service root reports version and capabilities without a key, configura
     assert.equal(response.headers.get('Cache-Control'), 'no-store');
     assert.deepEqual(await response.json(), {
       service: 'sponsr-crosspoint',
-      version: '0.5.1',
+      version: '0.5.2',
       capabilities: ['catalog', 'bundle', 'epub', 'images', 'history'],
     });
     // Uptime checks use HEAD: same status, no body.

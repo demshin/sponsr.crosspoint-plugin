@@ -1,7 +1,7 @@
 {
   "title": "Sponsr",
   "description": "Read posts from your Sponsr subscriptions.",
-  "version": "0.5.1",
+  "version": "0.5.2",
   "config": {
     "file": "config.json"
   },
