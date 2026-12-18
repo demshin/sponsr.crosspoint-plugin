@@ -38,43 +38,55 @@ session stays in a Worker secret. The reader uses a separate bridge key.
 <a id="setup"></a>
 ## Setup
 
-### 1. Install the plugin
+### Install the plugin and open setup
 
 1. Enable **Settings → Connectivity → Plugins** on the reader.
 2. Install **Plugin Hub → Community Plugins → Sponsr**. For manual installation,
-   download `sponsr.crosspoint-plugin-0.5.2.zip` from
-   [Releases](https://github.com/demshin/sponsr.crosspoint-plugin/releases)
+   download `sponsr.crosspoint-plugin-0.5.3.zip` from
+   [release 0.5.3](https://github.com/demshin/sponsr.crosspoint-plugin/releases/tag/v0.5.3)
    and extract it into `/.crosspoint/plugins/` on the SD card.
    Check that `/.crosspoint/plugins/sponsr/manifest.json` exists.
    Before a release you can [build the ZIP locally](#dev).
 3. Restart the reader.
-
-<a id="key"></a>
-### 2. Generate a bridge key
+4. Connect the reader and computer to the same trusted network. On the reader,
+   open **File Transfer → Join a Network**. If Sponsr shows “Not signed in”
+   on the reader, go back and open File Transfer.
+5. Open the address shown on the reader in your computer’s browser. Select
+   **Plugins → Sponsr**.
 
 **File Transfer sends the key over unencrypted HTTP.** Use a trusted network.
 After saving the settings, press Back on the reader to exit File Transfer.
 
-1. Connect the reader and computer to the same network. On the reader,
-   open **File Transfer → Join a Network**.
-2. Open the address shown on the reader in your browser. Select **Plugins → Sponsr**.
-3. Select **Generate key** and save the key in a password manager. If your
-   browser blocks copying, select the key and copy it manually.
-4. Leave this tab open until step 5.
+Choose **Set up from scratch** for a new bridge. Choose **I already have a bridge**
+to go straight to [connecting the reader](#connect). For a bridge from an earlier
+release, [update the existing Worker](#update) and keep its D1 database.
+If the reader already has an address and key, Sponsr opens the regular settings.
+Select **Open setup wizard** to run the wizard again.
+If the saved settings are incomplete, setup resumes at [step 4](#connect)
+with the available settings.
 
 <details>
-<summary>Example in Chrome (Russian interface)</summary>
+<summary>First-run wizard in Chrome (Russian interface)</summary>
 
-<img src="docs/images/chrome.png" width="420" alt="The generated key appears in the Bridge key field. The example key is fictitious.">
+<img src="docs/images/chrome.png" width="420" alt="Sponsr’s first-run setup wizard in Chrome with fictitious data.">
 
 </details>
 
+<a id="key"></a>
+### 1. Generate a bridge key
+
+1. Select **Generate key** in the wizard. If your browser blocks copying,
+   select the key and copy it manually.
+2. Save it in a password manager. You’ll use this same key for `BRIDGE_TOKEN`.
+   Leave the wizard tab open while you set up the bridge.
+
 <a id="sess"></a>
-### 3. Copy your Sponsr session
+### 2. Copy your Sponsr session
 
 **The `SESS` cookie grants access to your account.** Paste its value only
-into your own Worker secret. Keep it off the reader and out of chats,
-repositories and screenshots.
+into the `SPONSR_SESSION` secret on your own Worker. The wizard has no cookie
+field. Keep the value off the reader and out of links, chats, repositories
+and screenshots.
 
 1. Sign in to [sponsr.ru](https://sponsr.ru/) in a new tab.
 2. Open Developer Tools with **⌥⌘I** on Mac or **Ctrl+Shift+I** on Windows or Linux.
@@ -84,27 +96,27 @@ repositories and screenshots.
 4. Copy the entire **Value** of the `SESS` row without the `SESS=` prefix.
 
 <a id="deploy"></a>
-### 4. Deploy the bridge
+### 3. Deploy the bridge
 
 **Already have a bridge?** Follow the [update instructions](#update) to keep
 your address and history. Use the button below only for a new installation.
 
-[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/demshin/sponsr.crosspoint-plugin/tree/release-0.5.2/worker)
+[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/demshin/sponsr.crosspoint-plugin/tree/release-0.5.3/worker)
 
-The button uses the `release-0.5.2` branch. If the form won’t open, use the
+The button uses the `release-0.5.3` branch. If the form won’t open, use the
 [manual installation instructions](#manual-worker).
 
 1. Open the button in a new tab. Sign in to Cloudflare, connect GitHub or
    GitLab and choose where to create your copy of the project. Check
    **Workers & Pages** for an unused Worker name. The suggested name is
    `sponsr-reader`. Remember the name you choose for future updates.
-2. Replace both example **Secret** values. The bridge rejects the
-   `example-…` placeholders and the key in the screenshot.
+2. Replace both example **Secret** values with your own. The bridge rejects
+   the template’s `example-…` placeholders.
 
    | Secret | Value |
    | --- | --- |
-   | `BRIDGE_TOKEN` | Bridge key from step 2 |
-   | `SPONSR_SESSION` | Value of the `SESS` cookie from step 3 |
+   | `BRIDGE_TOKEN` | Bridge key from [step 1](#key) |
+   | `SPONSR_SESSION` | Value of the `SESS` cookie from [step 2](#sess) |
 
 3. If the form asks for a D1 database for `DB`, select **Create new** and
    choose an unused name such as `sponsr-reader-history`. Check the database
@@ -140,29 +152,35 @@ Use a separate bridge and database for each Sponsr account.
 <summary><b>Manual installation without GitHub or GitLab</b></summary>
 
 1. Download `sponsr-worker.js` and `SHA256SUMS` from the same
-   [release](https://github.com/demshin/sponsr.crosspoint-plugin/releases).
-   Before publication use the files in `dist/preview-052/` from a
+   [release](https://github.com/demshin/sponsr.crosspoint-plugin/releases/tag/v0.5.3).
+   Before publication use the files in `dist/preview-053/` from a
    [local build](#dev). Compare the Worker’s SHA-256 with the entry in `SHA256SUMS`.
 2. In Cloudflare, open **Workers & Pages → Create application → Start with Hello World**.
    Choose an unused name and select **Deploy**.
 3. Open **Edit code**. Replace the entire script with the contents of
    `sponsr-worker.js` and select **Deploy**.
-4. Add `BRIDGE_TOKEN` and `SPONSR_SESSION` as described in [step 4](#deploy).
+4. Add `BRIDGE_TOKEN` and `SPONSR_SESSION` as described in [step 3](#deploy).
 5. Create and bind the [D1 database](#d1).
 
 </details>
 
-### 5. Connect the reader
+<a id="connect"></a>
+### 4. Connect the reader
 
-1. Return to the reader’s browser tab. Paste the bridge address without a path
-   or query parameters. Choose **Catalog language on the reader**.
-2. Check that **Bridge key** matches `BRIDGE_TOKEN`. Select **Test and save**.
-3. Exit File Transfer and open **Home → Plugins → Sponsr → New**. Select a post.
-4. When the download finishes, go to **Browse Files → sponsr → project folder**
-   and open the EPUB.
+1. Return to the wizard tab. If you closed it after deployment, reopen
+   **Plugins → Sponsr** and choose **I already have a bridge**. Paste the
+   HTTPS address of your bridge without a path or query parameters.
+2. Check that **Bridge key** matches `BRIDGE_TOKEN`. If you change the address,
+   enter the key for that address. If it’s a new address for the same Worker
+   and you’ve lost the key, [replace it](#key-recovery). Choose **Catalog language
+   on the reader**. Leave the download folder blank for `/sponsr`, or [set your own](#folder).
+3. The plugin checks the bridge address without the key, then checks
+   subscriptions and history through the reader. **Test connection** leaves
+   the SD card untouched. **Test and save** saves the settings after a
+   successful test.
 
 <details>
-<summary>Example in Firefox (Russian interface)</summary>
+<summary>Connected settings in Firefox (Russian interface)</summary>
 
 <img src="docs/images/firefox.png" width="420" alt="The connection test confirms access to the bridge, Sponsr and reading history. The example address and subscription are fictitious.">
 
@@ -170,6 +188,13 @@ Use a separate bridge and database for each Sponsr account.
 
 If the test fails, the plugin identifies the step, explains the problem and
 links to the relevant instructions. See [Troubleshooting](#errors).
+
+### 5. Read your first post
+
+1. After saving, exit File Transfer and open **Home → Plugins → Sponsr → New**.
+   If **New** is empty, open **All posts**. Select a post to download it.
+2. When the download finishes, open the EPUB in **Browse Files** under the
+   project folder in your chosen download folder, for example `/sponsr/snmi/`.
 
 <a id="language"></a>
 ### Change the language
@@ -188,8 +213,8 @@ file names, reading positions or history.
 Cloudflare Pages provides a second address for the same bridge. Deploy the
 Worker first.
 
-1. Get `sponsr-pages-0.5.2.zip` from the same release or from
-   `dist/preview-052/` after a [local build](#dev). The ZIP contains
+1. Get `sponsr-pages-0.5.3.zip` from the same release or from
+   `dist/preview-053/` after a [local build](#dev). The ZIP contains
    `_worker.js` at the root.
 2. Go to **Workers & Pages → Create application → Pages → Upload assets**.
    Create a project with a unique name, upload the ZIP and deploy.
@@ -198,12 +223,11 @@ Worker first.
    Save and deploy the ZIP again to activate the binding.
 4. Open `https://your-project.pages.dev`. If the response contains
    `sponsr-crosspoint`, enter the Pages address in the plugin settings
-   and re-enter the saved bridge key. The secrets stay on the Worker.
+   and re-enter the saved bridge key. Select **Test and save**. The secrets
+   stay on the Worker.
 
-If you lost the key, select **Generate key**, save a copy and replace
-`BRIDGE_TOKEN` on the same Worker. Generating a key clears the address field.
-Paste the Pages address again and select **Test and save**. The old key stops
-working once the new secret takes effect. Keep the same `SPONSR_SESSION` and D1 database.
+If you lost the key, follow the [key replacement steps](#key-recovery)
+and enter the Pages address in the wizard.
 
 <a id="use"></a>
 ## Reading
@@ -268,10 +292,11 @@ requires Worker 0.5.1 or later. An older bridge continues to return Russian labe
    binding is missing, reconnect the database that holds your history.
    Create a database only if the bridge has never had one.
 2. Update the bridge in your browser or terminal as described below.
-3. Update the plugin through Plugin Hub or replace the five files from the
-   ZIP in `/.crosspoint/plugins/sponsr/`. Keep `config.json` and
-   `events.jsonl`. They contain the address, key, preferences and pending
-   updates. Leave your downloaded EPUBs in place.
+3. Update the plugin through Plugin Hub. For a manual update, copy the six files
+   from the ZIP, including `DETAILS.md`, into the existing
+   `/.crosspoint/plugins/sponsr/` folder. Keep `config.json` (address, key,
+   language and download folder), `events.jsonl` (pending updates), and your
+   EPUBs and their metadata. Restart the reader.
 4. Select **Test connection** in the plugin settings. To switch an existing
    installation to English, [save the language](#language) and reopen the catalog.
    Try downloading a new post.
@@ -312,11 +337,26 @@ npm run wrangler -- deploy --keep-vars --name YOUR_WORKER_NAME
 
 </details>
 
+<a id="key-recovery"></a>
+### Replace the key for an existing bridge
+
+1. In the Sponsr web settings, choose **Open setup wizard** → **Set up from scratch**
+   → **Generate key**. If the wizard is already open, use **Back** until you
+   reach **Set up from scratch**. Save the new key in your password manager.
+2. Replace `BRIDGE_TOKEN` on the same Worker under **Settings → Variables and Secrets**.
+   Keep its `SPONSR_SESSION` and D1 database. The old key stops working once
+   the new secret takes effect.
+3. Generating a key clears the address field if it contains the saved address.
+   In the wizard, select **Back**, then **I already have a bridge**. Enter your
+   bridge’s address, using the Pages address if you connect through Pages.
+   Check that **Bridge key** contains the new key and select **Test and save**.
+
 <a id="session"></a>
 ### Renew your Sponsr session
 
-Sign in to Sponsr again, copy `SESS` as shown in [step 3](#sess) and replace
+Sign in to Sponsr again, copy `SESS` as shown in [step 2](#sess) and replace
 `SPONSR_SESSION` on the same Worker. Keep your bridge address, key and database.
+If you also lost the key, follow the [key replacement steps](#key-recovery).
 
 Alternatively run the following commands from the repository root. The script
 prompts for the cookie without echoing it, checks your subscriptions and
@@ -339,11 +379,13 @@ choose **Rollback**. Restore the matching plugin version. Keep the current
 
 | Problem | What to do |
 | --- | --- |
+| Settings could not be read | Check that the reader is still in File Transfer and select **Read settings again**. If `config.json` is damaged, check it or restore a backup before retrying. |
 | Bridge unreachable | Open the address in a browser, check Wi-Fi on the reader and try [Pages](#pages). |
-| Bridge not configured (`NOT_CONFIGURED`) | Check both [Worker secrets](#deploy). Replace the examples with the [bridge key](#key) in `BRIDGE_TOKEN` and the [SESS value](#sess) in `SPONSR_SESSION`. If you generated a new key, re-enter the address and select **Test and save**. |
-| Invalid key | If you just changed `BRIDGE_TOKEN`, wait a couple of minutes and retry with the same key. Otherwise paste your saved key. If you lost it, generate a new one, update `BRIDGE_TOKEN`, re-enter the address and save. |
+| Bridge not configured (`NOT_CONFIGURED`) | Check both [Worker secrets](#deploy). Replace the examples with your bridge key in `BRIDGE_TOKEN` and the [SESS value](#sess) in `SPONSR_SESSION`. If you lost the key or need a new one for an existing bridge, [replace it](#key-recovery). |
+| Invalid key | If you just changed `BRIDGE_TOKEN`, wait a couple of minutes and retry with the same key. Otherwise paste your saved key. If you lost it, [replace it](#key-recovery). |
 | Sponsr rejected the session | [Renew the session](#session) on the same Worker. |
 | History unavailable | Check the [D1 binding](#d1) named `DB`, database availability and Cloudflare limits. |
+| Settings could not be saved | Check the SD card and retry **Test and save**. |
 | Expired or used EPUB link | Reopen the feed. Links expire after 15 minutes or one successful download. A transfer interrupted after the bridge served the file also needs a new link. |
 | Missing subscriptions | Check your Sponsr account and **All posts**. Some posts require a higher subscription tier. |
 | Status hasn’t changed | Put the reader to sleep near a saved Wi-Fi network, then reopen the list. If updates are still pending, enter and exit **File Transfer → Join a Network**. Other plugins can delay delivery. |
@@ -358,9 +400,8 @@ choose **Rollback**. Restore the matching plugin version. Keep the current
 subscriptions. It never needs your Sponsr password. A connection test will
 tell you when to [renew your session](#session).
 
-**What if I lose the key or the reader?** Replace `BRIDGE_TOKEN` in Cloudflare
-to revoke the old key. Connect the reader with a [new key](#key) and save
-the address again.
+**What if I lose the key or the reader?** Follow the [key replacement steps](#key-recovery)
+to revoke the old key and connect with the new one.
 
 **Which devices have been tested?** We upgraded an **Xteink X4 Pro running
 CrossPoint 2.1.0** from Sponsr 0.5.0 to 0.5.1. Through the reader’s HTTP
@@ -398,12 +439,12 @@ in Russian. Run the following from the repository root with Node.js 24 and Pytho
 npm --prefix worker ci
 npm --prefix worker test
 python3 -B -m unittest discover -s tools -p 'test_*.py'
-python3 -B tools/release.py check --tag v0.5.2
-python3 -B tools/release.py build --tag v0.5.2 --out dist/preview-052
+python3 -B tools/release.py check --tag v0.5.3
+python3 -B tools/release.py build --tag v0.5.3 --out dist/preview-053
 ```
 
 The local build writes the plugin ZIP, Worker module, Pages ZIP,
-`SHA256SUMS` and release notes to `dist/preview-052/`. It publishes nothing.
-See the [0.5.1 plan](docs/plan-0.5.1.md) for the language and upgrade checks.
+`SHA256SUMS` and release notes to `dist/preview-053/`. It publishes nothing.
+See the [0.5.3 checklist](docs/plan-0.5.3.md) for first-run and upgrade checks.
 
 [MIT license](LICENSE).

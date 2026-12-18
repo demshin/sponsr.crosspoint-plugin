@@ -27,9 +27,10 @@ DEPLOY_URL = "https://deploy.workers.cloudflare.com/?url="
 # The Deploy button clones only this folder, so it must run on its own.
 WORKER_DIR = "worker"
 # plugin.js builds these help links at run time; the README must keep the anchors.
-HELP_ANCHORS = ("setup", "update", "pages")
+HELP_ANCHORS = ("setup", "key", "key-recovery", "sess", "deploy", "d1", "manual-worker", "pages", "update")
 PAGES_ASSET = "sponsr-pages"
 REPO_LINK = re.compile(re.escape(REPO_URL) + r"/(?:tree|blob)/([^/#\s)\"'`>]+)([^#\s)\"'`>]*)(?:#([^\s)\"'`>]+))?")
+DEPLOY_LINK = re.compile(re.escape(DEPLOY_URL) + r"[^)\s\"'`>]*")
 MARKDOWN_LINK = re.compile(r"\]\(([^)\s]+)")
 FENCE = re.compile(r"^(```|~~~).*?^\1", re.M | re.S)
 # Pinned so that local and CI bundles are byte-identical; bump deliberately.
@@ -40,6 +41,9 @@ WORKER_NAME_PLACEHOLDER = "<имя-worker>"
 CHECKSUMS = "SHA256SUMS"
 NOTES = "release-notes.md"
 MANIFEST_LIMIT = 8 * 1024
+# Plugin Hub only publishes UTF-8 details declared next to the manifest.
+DETAILS_FILE = "DETAILS.md"
+DETAILS_LIMIT = 16 * 1024
 # A fixed timestamp keeps archives byte-identical between builds.
 ZIP_DATE = (1980, 1, 1, 0, 0, 0)
 SEMVER = r"(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)"
@@ -152,15 +156,38 @@ def check_plugin(root):
         raise ReleaseError("manifest.files должен включать manifest.json.")
     if "device.json" not in files and "plugin.js" not in files:
         raise ReleaseError("manifest.files должен включать device.json или plugin.js.")
+    if DETAILS_FILE not in files:
+        raise ReleaseError(f"manifest.files должен включать {DETAILS_FILE} для карточки Plugin Hub.")
     for member in files:
         path = plugin / member
         if path.is_symlink() or not path.is_file():
             raise ReleaseError(f"Файл {member} из manifest.files отсутствует или не обычный файл.")
+    details = plugin / DETAILS_FILE
+    if details.stat().st_size > DETAILS_LIMIT:
+        raise ReleaseError(f"{DETAILS_FILE} больше 16 КиБ.")
+    try:
+        details_text = details.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as error:
+        raise ReleaseError(f"Не удалось прочитать {DETAILS_FILE}: {error}") from None
+    if not details_text.strip():
+        raise ReleaseError(f"{DETAILS_FILE} должен содержать описание плагина.")
     if "device.json" in files:
         device = read_json(plugin / "device.json")
         device_version = device.get("version") if isinstance(device, dict) else None
         if device_version != version:
             raise ReleaseError(f"Версия device.json {device_version!r} не совпадает с manifest.json {version}.")
+    if "plugin.js" in files:
+        try:
+            script = (plugin / "plugin.js").read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError) as error:
+            raise ReleaseError(f"Не удалось прочитать plugin.js: {error}") from None
+        # The wizard uses this literal for its guide tag and Deploy branch.
+        declarations = re.findall(r"""^[ \t]*const\s+PLUGIN_VERSION\s*=\s*(['"])([^'"\n]+)\1\s*;""", script, re.M)
+        if len(declarations) != 1:
+            raise ReleaseError("В plugin.js нужна одна константа PLUGIN_VERSION со строковым литералом.")
+        _, script_version = declarations[0]
+        if script_version != version:
+            raise ReleaseError(f"PLUGIN_VERSION в plugin.js {script_version!r} не совпадает с manifest.json {version}.")
     return {"dir": plugin, "name": name, "version": version, "files": files}
 
 
@@ -284,11 +311,22 @@ def readme_anchors(text):
 def check_links(root, name, text, version, anchors, local):
     """local: the file is read inside the repository; otherwise it travels alone in an archive."""
     text = FENCE.sub("", text)
+    # Cloudflare resolves the worker subdirectory on a branch but rejected the same commit by tag.
+    deploy = f"{DEPLOY_URL}{REPO_URL}/tree/release-{version}/{WORKER_DIR}"
+    buttons = DEPLOY_LINK.findall(text)
+    if name.endswith(".js"):
+        # The UI tests check URLs assembled at run time.
+        buttons = [url for url in buttons if url != DEPLOY_URL and "${" not in url]
+    if (local and buttons != [deploy]) or any(url != deploy for url in buttons):
+        raise ReleaseError(f"Кнопка Deploy в {name} должна вести на {deploy}.")
+
     for ref, path, fragment in REPO_LINK.findall(text):
-        if re.match(r"v?\d", ref) and ref != f"v{version}":
+        guide = path.lstrip("/") or "README.md"
+        guide_fragment = fragment and guide in anchors
+        if (guide_fragment or re.match(r"v?\d", ref)) and ref != f"v{version}":
             raise ReleaseError(f"{name} ссылается на {ref}, а выпуск v{version}.")
-        if fragment and path in ("", "/", "/README.ru.md") and unquote(fragment) not in anchors:
-            raise ReleaseError(f"{name} ссылается на #{fragment}, а в README.md нет такого якоря.")
+        if guide_fragment and unquote(fragment) not in anchors[guide]:
+            raise ReleaseError(f"{name} ссылается на #{fragment}, а в {guide} нет такого якоря.")
     if not name.endswith(".md"):
         return
     for target in MARKDOWN_LINK.findall(text):
@@ -297,34 +335,26 @@ def check_links(root, name, text, version, anchors, local):
         if not local:
             raise ReleaseError(f"Ссылка {target} в {name} не откроется из архива. Нужен полный адрес.")
         path, _, fragment = target.partition("#")
-        if not path and unquote(fragment) not in anchors:
-            raise ReleaseError(f"В README.md нет якоря #{fragment} для ссылки из {name}.")
+        if not path and unquote(fragment) not in anchors[name]:
+            raise ReleaseError(f"В {name} нет якоря #{fragment}.")
         if path and not (Path(root) / unquote(path)).exists():
             raise ReleaseError(f"{name} ссылается на отсутствующий файл {path}.")
 
 
 def check_docs(root, plugin):
-    for guide in ("README.md", "README.ru.md"):
-        check_guide(Path(root), plugin, guide)
-
-
-def check_guide(root, plugin, guide):
+    root = Path(root)
     version = plugin["version"]
-    try:
-        readme = (root / guide).read_text(encoding="utf-8")
-    except OSError as error:
-        raise ReleaseError(f"Не удалось прочитать {guide}: {error}") from None
-    anchors = readme_anchors(FENCE.sub("", readme))
-    missing = [anchor for anchor in HELP_ANCHORS if anchor not in anchors]
-    if missing:
-        raise ReleaseError(f"В {guide} нет якорей {', '.join('#' + a for a in missing)} для справки плагина.")
-    # Cloudflare resolves the worker subdirectory on a branch but rejected the same commit by tag.
-    deploy = f"{DEPLOY_URL}{REPO_URL}/tree/release-{version}/{WORKER_DIR}"
-    buttons = re.findall(re.escape(DEPLOY_URL) + r"[^)\s\"'>]*", readme)
-    if buttons != [deploy]:
-        raise ReleaseError(f"Кнопка Deploy в {guide} должна вести на {deploy}.")
-
-    texts = [(guide, readme, True)]
+    anchors, texts = {}, []
+    for guide in ("README.md", "README.ru.md"):
+        try:
+            readme = (root / guide).read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError) as error:
+            raise ReleaseError(f"Не удалось прочитать {guide}: {error}") from None
+        anchors[guide] = readme_anchors(FENCE.sub("", readme))
+        missing = [f"#{anchor}" for anchor in HELP_ANCHORS if anchor not in anchors[guide]]
+        if missing:
+            raise ReleaseError(f"В {guide} нет якорей {', '.join(missing)} для справки плагина.")
+        texts.append((guide, readme, True))
     for member in plugin["files"]:
         try:
             texts.append((f"{plugin['dir'].name}/{member}", (plugin["dir"] / member).read_text(encoding="utf-8"), False))
@@ -543,11 +573,12 @@ def release_notes(version, plugin_zip, pages_zip, capabilities, worker, bridge):
     lines = [
         f"# Sponsr for CrossPoint {version}",
         "",
-        f"[English setup]({guide}#setup) · [Pages]({guide}#pages) · [Update]({guide}#update) · [Русский]({russian})",
+        f"[English setup]({guide}#setup) · [Pages]({guide}#pages) · [Update]({guide}#update) · [Русский]({russian}#setup)",
         "",
-        "Browse Sponsr subscriptions and download EPUBs in CrossPoint. Web settings follow the browser language. "
-        "In **Plugins → Sponsr**, choose English or Russian and set the **Download folder on the SD card**. "
-        "Select **Test and save**. Leave the folder blank to use `/sponsr`. Existing books stay in place.",
+        "Set up Sponsr from the reader’s **File Transfer** page on your computer. Open **Plugins → Sponsr** "
+        "and choose **Set up from scratch** or **I already have a bridge**. The wizard guides you through "
+        "connecting your personal Cloudflare Worker and D1 database. Choose a catalog language and optionally "
+        "a download folder, then select **Test and save**.",
         "",
         f"For an existing installation, update your current Worker to {version} first, then update the plugin. "
         "Keep your D1 binding, secrets, `config.json`, `events.jsonl` and books. "
@@ -555,8 +586,8 @@ def release_notes(version, plugin_zip, pages_zip, capabilities, worker, bridge):
         "",
         "## Русский",
         "",
-        "В **Plugins → Sponsr** можно выбрать папку загрузки. Оставь поле пустым для `/sponsr`. "
-        "Старые книги останутся на месте, отметки о чтении сохранятся.",
+        "Карточка Sponsr в Plugin Hub подсказывает, как открыть мастер настройки через **Передачу файлов**. "
+        "Для настройки нужны браузер на компьютере, подписки Sponsr и аккаунт Cloudflare.",
         "",
         f"Используй плагин {version} с мостом {version}. Смешанные версии не поддерживаются. "
         f"Мост сообщает возможности {caps}.",
@@ -565,15 +596,16 @@ def release_notes(version, plugin_zip, pages_zip, capabilities, worker, bridge):
         "",
         "1. Установи плагин из **Plugin Hub → Community Plugins → Sponsr** "
         f"или распакуй `{plugin_zip}` в `/.crosspoint/plugins/` на SD-карте. Перезапусти ридер.",
-        "2. Открой **File Transfer** и перейди по адресу ридера в браузере. "
-        "Выбери **Plugins → Sponsr → Сгенерировать ключ**. Сохрани ключ в менеджере паролей "
-        "и оставь вкладку открытой.",
-        f"3. В [инструкции для {version}]({russian}#setup) нажми **Deploy to Cloudflare** "
-        f"или загрузи код вручную из `{WORKER_ASSET}`. Выбери свободное имя Worker и отдельно "
-        "проверь имя новой базы D1. В секретах Worker укажи "
-        "ключ плагина в `BRIDGE_TOKEN` и значение cookie `SESS` в `SPONSR_SESSION`.",
+        "2. Открой **Передача файлов → Подключиться к сети** на ридере. Перейди по адресу с экрана "
+        "в браузере компьютера в той же доверенной сети. Выбери **Plugins → Sponsr → Настроить с нуля**. "
+        f"Нажми **Сгенерировать ключ** и [скопируй его]({russian}#key). Сохрани ключ в менеджере паролей "
+        "и оставь вкладку открытой. Если мост уже развёрнут, выбери **У меня уже есть мост** и перейди к подключению.",
+        f"3. На шаге [развёртывания]({russian}#deploy) нажми **Deploy to Cloudflare** "
+        f"или [загрузи код вручную]({russian}#manual-worker) из `{WORKER_ASSET}`. Выбери свободное имя Worker "
+        f"и проверь имя новой базы D1. В секретах Worker укажи ключ моста в `BRIDGE_TOKEN` и "
+        f"[значение cookie `SESS`]({russian}#sess) в `SPONSR_SESSION`.",
         f"4. Проверь **Bindings** у Worker. Если привязки `{DB_BINDING}` нет, создай базу D1 "
-        f"и подключи её через **Add binding** → **D1 database** с именем переменной `{DB_BINDING}`.",
+        f"и [подключи её]({russian}#d1) через **Add binding** → **D1 database** с именем переменной `{DB_BINDING}`.",
         "5. Вставь HTTPS-адрес моста в настройки плагина и нажми **Проверить и сохранить**. "
         f"Если ридер не видит workers.dev, [подключи Pages]({russian}#pages) с архивом `{pages_zip}`.",
         "",

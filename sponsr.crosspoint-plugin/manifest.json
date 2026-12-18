@@ -1,8 +1,8 @@
 {
   "name": "sponsr",
   "title": "Sponsr",
-  "description": "Browse your Sponsr subscriptions, download posts as EPUBs, and track your reading progress.",
-  "version": "0.5.2",
+  "description": "Requires a computer, Sponsr subscriptions, and a Cloudflare account. Open File Transfer on the reader. Visit its address on your computer and choose Plugins → Sponsr.",
+  "version": "0.5.3",
   "author": "demshin",
   "mount": "settings",
   "compatibility": {
@@ -21,6 +21,7 @@
     "device.json",
     "plugin.js",
     "README.md",
+    "DETAILS.md",
     "LICENSE"
   ]
 }

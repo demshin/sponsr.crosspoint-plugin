@@ -1,9 +1,12 @@
 // Settings card for the CrossPoint web interface. Everything lives inside the
 // callback: plugin scripts share one page, so top-level names could collide.
 CrossPoint.registerPlugin(async (container, api) => {
-  const PLUGIN_VERSION = '0.5.2';
+  const PLUGIN_VERSION = '0.5.3';
   const SERVICE_ID = 'sponsr-crosspoint';
-  const HELP_REFS = { setup: 'helpSetup', update: 'helpUpdate', pages: 'helpPages' };
+  const HELP_REFS = {
+    setup: 'helpSetup', update: 'helpUpdate', pages: 'helpPages', deploy: 'helpDeploy', sess: 'helpSess', d1: 'helpD1',
+    'key-recovery': 'helpKeyRecovery',
+  };
   const KEY_PATTERN = /^[A-Za-z0-9._~-]{32,128}$/;
   // 64 symbols, so a random byte masked to 6 bits picks one without bias.
   const KEY_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
@@ -11,7 +14,7 @@ CrossPoint.registerPlugin(async (container, api) => {
   const KNOWN_CODES = [
     'NOT_CONFIGURED', 'BAD_KEY', 'SESSION_REJECTED', 'RATE_LIMITED', 'UPSTREAM_ERROR', 'BAD_RESPONSE', 'HISTORY_UNAVAILABLE',
   ];
-  // The 0.5.2 catalog order: "new", "all", one row per project, "downloaded", "read".
+  // Catalog order: "new", "all", one row per project, "downloaded", "read".
   const SERVICE_LISTS = ['new', 'all', 'downloaded', 'read'];
   // Bridge 0.3.0 reports Sponsr throttling only as HTTP 503 with this exact text.
   const LEGACY_RATE_LIMITED = 'Sponsr ограничил частоту запросов. Повторите позже.';
@@ -29,6 +32,8 @@ CrossPoint.registerPlugin(async (container, api) => {
     '.sponsr-cp a{color:' + ACCENT + '}',
     '.sponsr-cp fieldset{border:0;margin:0;padding:0;min-width:0}',
     '.sponsr-cp .sponsr-cp-hint{color:#4d5550}',
+    '.sponsr-cp .sponsr-cp-step{margin:16px 0 4px;color:#4d5550;font-size:.9em}',
+    '.sponsr-cp .sponsr-cp-step+h3{margin-top:0}',
     '.sponsr-cp .sponsr-cp-field{display:block;margin:0 0 16px}',
     '.sponsr-cp .sponsr-cp-label{display:block;margin:0 0 6px;font-weight:600;color:#1f2421}',
     '.sponsr-cp select.sponsr-cp-input,.sponsr-cp input.sponsr-cp-input{display:block!important;width:100%!important;max-width:none!important;min-width:0;'
@@ -42,8 +47,13 @@ CrossPoint.registerPlugin(async (container, api) => {
     '.sponsr-cp button.sponsr-cp-primary{background:' + ACCENT + ';color:#fff}',
     '.sponsr-cp button.sponsr-cp-button:hover:not(:disabled){background:#eef4f0}',
     '.sponsr-cp button.sponsr-cp-primary:hover:not(:disabled){background:#3d6752;border-color:#3d6752}',
-    '.sponsr-cp button.sponsr-cp-button:focus-visible{outline:2px solid #1f2421;outline-offset:2px}',
+    '.sponsr-cp button:focus-visible,.sponsr-cp a:focus-visible,.sponsr-cp select:focus-visible{outline:2px solid #1f2421;outline-offset:2px}',
     '.sponsr-cp button.sponsr-cp-button:disabled{opacity:.55;cursor:default}',
+    '.sponsr-cp button.sponsr-cp-link{min-height:44px;padding:4px 0;border:0;background:transparent;color:' + ACCENT + ';'
+      + 'font:inherit;text-decoration:underline;cursor:pointer}',
+    '.sponsr-cp a.sponsr-cp-deploy{display:inline-flex;align-items:center;min-height:44px;padding:10px 18px;'
+      + 'border-radius:6px;background:' + ACCENT + ';color:#fff;font-weight:600;line-height:1.2;text-decoration:none}',
+    '.sponsr-cp a.sponsr-cp-deploy:hover{background:#3d6752}',
     '.sponsr-cp .sponsr-cp-warning{margin:-8px 0 16px;padding:10px 12px;border:2px solid #b3261e;border-left-width:6px;'
       + 'border-radius:6px;background:#fdecea;color:#1f2421;font-weight:600;white-space:pre-line}',
     '.sponsr-cp .sponsr-cp-result{margin-top:8px}',
@@ -54,7 +64,7 @@ CrossPoint.registerPlugin(async (container, api) => {
   ].join('');
   // Features are compared with the bridge capabilities; the version only hints
   // which part of the paired release to update. A bridge missing a required
-  // feature cannot serve device.json 0.5.2, so the key is never sent to it.
+  // feature cannot serve the reader catalog, so the key is never sent to it.
   const FEATURES = [
     { name: 'feature.catalog', requires: ['catalog'] },
     { name: 'feature.download', requires: ['bundle', 'epub'] },
@@ -63,17 +73,17 @@ CrossPoint.registerPlugin(async (container, api) => {
   ];
   const ERROR_HELP = {
     'address.empty': 'setup', 'address.invalid': 'setup', 'address.https': 'setup', 'address.path': 'setup',
-    'token.empty': 'setup', 'token.newAddress': 'setup', 'token.invalid': 'setup',
+    'token.empty': 'key-recovery', 'token.newAddress': 'key-recovery', 'token.invalid': 'setup',
     'service.unreachable': 'setup', 'service.unreachableWorkersDev': 'pages',
-    'service.foreign': 'setup', 'service.down': 'setup', 'service.outdated': 'update', HISTORY_UNAVAILABLE: 'update',
-    NOT_CONFIGURED: 'setup', BAD_KEY: 'setup', SESSION_REJECTED: 'update', BAD_RESPONSE: 'update', unknown: 'update',
+    'service.foreign': 'setup', 'service.down': 'setup', 'service.outdated': 'update', HISTORY_UNAVAILABLE: 'd1',
+    NOT_CONFIGURED: 'deploy', BAD_KEY: 'key-recovery', SESSION_REJECTED: 'sess', BAD_RESPONSE: 'update', unknown: 'update',
   };
 
   // The browser UI and the saved catalog language are independent.
-  const KEY_RECOVERY_RU = 'Если ключ потерян, сгенерируй новый, замени BRIDGE_TOKEN в том же Worker,'
-    + ' введи адрес моста заново и нажми «Проверить и сохранить».';
-  const KEY_RECOVERY_EN = 'If you lost the key, generate a new one and replace BRIDGE_TOKEN on the same Worker.'
-    + ' Enter the address again and select Test and save.';
+  const KEY_RECOVERY_RU = 'Если ключ потерян, в настройках выбери «Открыть мастер настройки» или вернись к выбору кнопкой «Назад».'
+    + ' Выбери «Настроить с нуля», создай ключ и замени BRIDGE_TOKEN в том же Worker.';
+  const KEY_RECOVERY_EN = 'If you lost the key, choose “Open setup wizard” in settings or use “Back” to return to the choices.'
+    + ' Select “Set up from scratch”, generate a key and replace BRIDGE_TOKEN on the same Worker.';
   const STRINGS = {
     en: {
       title: 'Sponsr',
@@ -81,14 +91,34 @@ CrossPoint.registerPlugin(async (container, api) => {
       'help.setup': 'Setup guide',
       'help.update': 'How to update the bridge',
       'help.pages': 'Connect through Cloudflare Pages',
+      'help.key': 'Bridge key guide',
+      'help.key-recovery': 'Replace your bridge key',
+      'help.sess': 'Find SESS in your browser',
+      'help.deploy': 'Deployment guide',
+      'help.d1': 'Create and bind a D1 database',
+      'help.manual-worker': 'Set up manually without GitHub or GitLab',
+      'help.connect': 'Connection guide',
+      'help.use': 'Reading on the reader',
       'help.newTab': ' (opens in a new tab)',
-      'key.heading': '1. Bridge key',
+      'wizard.heading': 'Connect your reader',
+      'wizard.requirements': 'Your personal bridge is a Cloudflare Worker that fetches your Sponsr posts. To set it up, use a browser on a computer and your own Cloudflare account.',
+      'wizard.start': 'Set up from scratch',
+      'wizard.existing': 'I already have a bridge',
+      'wizard.open': 'Open setup wizard',
+      'wizard.settings': 'Back to settings',
+      'wizard.step': 'Step {number} of 5',
+      'wizard.back': 'Back',
+      'wizard.next': 'Next',
+      'settings.heading': 'Bridge settings',
+      'key.heading': 'Bridge key',
+      'key.network': 'The key lets the reader access the Worker that fetches your Sponsr posts. File Transfer sends the key over unencrypted HTTP. Use a trusted network.',
       'key.hint': 'This browser generates the key locally. During the connection test, your reader sends the key only'
         + ' to your bridge. After you save, the key is stored on the SD card. Set BRIDGE_TOKEN to this key when'
         + ' deploying the bridge. Keep a copy in a password manager. Neither the plugin nor Cloudflare will show it again.',
       'key.generate': 'Generate key',
       'key.label': 'New key',
       'key.copy': 'Copy',
+      'key.manual': 'You can also select the key and copy it manually.',
       'key.generated': 'The new key is in the Bridge key field. Copy it to the BRIDGE_TOKEN secret.',
       'key.keepsSaved': 'Your reader still has the old key. After changing BRIDGE_TOKEN, save the new key on the reader too.',
       'key.addressCleared': 'We cleared the address to avoid sending the new key to your previous bridge. Enter the new'
@@ -96,7 +126,27 @@ CrossPoint.registerPlugin(async (container, api) => {
       'key.unavailable': 'This browser cannot generate a random key. Open this page in a recent version of Chrome, Firefox or Safari.',
       'copy.done': 'Key copied.',
       'copy.manual': 'Your browser blocked copying. Press Ctrl+C (⌘C on Mac) to copy the selected key, or select it manually.',
-      'bridge.heading': '2. Connection',
+      'session.heading': 'Sponsr session',
+      'session.signIn': 'Sign in to sponsr.ru',
+      'session.tools': 'Open Developer Tools with Ctrl+Shift+I (⌥⌘I on Mac). Then find the site cookies.',
+      'session.chrome': 'Chrome → Application → Storage → Cookies → https://sponsr.ru',
+      'session.firefox': 'Firefox → Storage → Cookies → https://sponsr.ru',
+      'session.secret': 'Copy the Value of the SESS row. It grants access to your Sponsr account. Paste it only into the SPONSR_SESSION secret on your own Worker. Keep it off the reader and out of links, messages and screenshots.',
+      'deploy.heading': 'Deploy your personal bridge',
+      'deploy.hint': 'The D1 database stores your download and reading history.',
+      'deploy.newTabs': 'Links on this step open in a new tab.',
+      'deploy.action': 'Deploy to Cloudflare',
+      'deploy.secrets': 'In the Deploy form, set BRIDGE_TOKEN to the bridge key and SPONSR_SESSION to the SESS value. If the form skips secrets, add both as Secret in Workers & Pages → your Worker → Settings → Variables and Secrets, then deploy again.',
+      'deploy.database': 'Create a D1 database for DB. In Workers & Pages → your Worker → Bindings, check that the D1 binding is named DB. Add it there if it is missing.',
+      'deploy.address': 'Copy your Worker’s HTTPS address from its Cloudflare overview. Return to this tab and select Next. If you closed the tab, choose “I already have a bridge” and use the address and key you saved.',
+      'deploy.existing': 'Setting up the reader again? Use your existing Worker and its D1 database to keep your history.',
+      'bridge.heading': 'Connect to the bridge',
+      'bridge.hint': 'Paste your Worker’s HTTPS address and enter its bridge key. Test connection checks from the reader. Test and save writes the settings to the SD card after the check passes.',
+      'first.heading': 'Read your first post',
+      'first.exit': 'On the reader, leave File Transfer and return Home.',
+      'first.catalog': 'Open Plugins → Sponsr → {fresh}, then select a post to download its EPUB. If the list is empty, open {all}.',
+      'first.folder': 'Open Browse Files on the reader, go to {folder} and open the EPUB in the project’s folder.',
+      'first.settings': 'Open settings',
       'language.label': 'Catalog language on the reader',
       'folder.label': 'Download folder on the SD card',
       'folder.hint': 'Leave blank for /sponsr or enter a folder such as /Books/Articles. Each project gets a subfolder. Existing books stay where they are.',
@@ -107,6 +157,7 @@ CrossPoint.registerPlugin(async (container, api) => {
       'error.save.tooLarge.fix': 'Shorten the folder path or check config.json for unused fields.',
       'address.label': 'Bridge address',
       'address.placeholder': 'https://sponsr-bridge.example.workers.dev',
+      'address.savedInvalid': 'The saved bridge address is invalid. Paste the HTTPS address from Cloudflare or enter your Pages address.',
       'address.changed': 'This address differs from the saved address {saved}.\n'
         + 'Only use another address for the same bridge and Sponsr account, such as a Pages URL or a custom domain'
         + ' for the same Worker.\nThe reader will send queued events and future reading updates for existing books'
@@ -121,18 +172,18 @@ CrossPoint.registerPlugin(async (container, api) => {
       'progress.service': 'Checking the bridge address…',
       'progress.catalog': 'Checking Sponsr access and loading projects…',
       'progress.save': 'Saving settings to the SD card…',
-      'load.empty': 'Generate a key, follow the setup guide to deploy the bridge, then paste its address.',
+      'load.partial': 'Continue setup with the settings already on your reader.',
       'load.saved': 'Bridge configured. Open Home → Plugins → Sponsr on the reader.',
-      'load.failed': 'Could not read settings from the SD card. Reload the page.',
-      'load.corrupt': 'The settings file is damaged. Test and save the connection again.',
+      'load.heading': 'Settings unavailable',
+      'load.failed': 'Could not read settings from the SD card. Check that the reader is still in File Transfer and try again.',
+      'load.corrupt': 'The settings file config.json is damaged. Check the file or restore a backup, then try reading it again.',
+      'load.retry': 'Read settings again',
       'result.checkFailed': 'Connection test failed.',
       'result.saveFailed': 'Could not save. Your previous settings are unchanged.',
       'result.checked': 'Connected. Subscribed projects: {count}.',
-      'result.saved': 'Settings saved. Subscribed projects: {count}. Open Home → Plugins → Sponsr on the reader.',
+      'result.saved': 'Settings saved. Subscribed projects: {count}.',
       'detail.stage': 'Checking {stage}.',
       'detail.cause': '{cause}',
-      'detail.bridgeSaid': 'Bridge response: {message}',
-      'detail.code': 'Error code: {code}.',
       'detail.fix': '{fix}',
       'stage.address': 'the address and key',
       'stage.service': 'the bridge connection',
@@ -166,7 +217,7 @@ CrossPoint.registerPlugin(async (container, api) => {
       'error.address.path.cause': 'The address contains a path, parameters or a username.',
       'error.address.path.fix': 'Use only the origin, for example https://sponsr-bridge.example.workers.dev.',
       'error.token.empty.cause': 'The bridge key is missing.',
-      'error.token.empty.fix': 'Paste the bridge key or select Generate key. ' + KEY_RECOVERY_EN,
+      'error.token.empty.fix': 'Paste your bridge key, or select “Back” → “Set up from scratch” to generate one. For an existing Worker, replace BRIDGE_TOKEN before saving.',
       'error.token.newAddress.cause': 'The saved key belongs to a different bridge address.',
       'error.token.newAddress.fix': 'Paste the key for the same Worker from your password manager. ' + KEY_RECOVERY_EN,
       'error.token.invalid.cause': 'The key must contain 32–128 letters (A–Z, a–z), digits or . _ ~ - characters.',
@@ -188,7 +239,7 @@ CrossPoint.registerPlugin(async (container, api) => {
         + ' SPONSR_SESSION to the SESS cookie value from Sponsr. Enter the cookie only in the Worker.'
         + ' If you generated a new key, save it on the reader too.',
       'error.BAD_KEY.cause': 'The bridge rejected the key.',
-      'error.BAD_KEY.fix': 'Paste the full key without spaces. ' + KEY_RECOVERY_EN,
+      'error.BAD_KEY.fix': 'Check that this key matches BRIDGE_TOKEN on your Worker. Paste the full key without spaces. ' + KEY_RECOVERY_EN,
       'error.SESSION_REJECTED.cause': 'The Sponsr session expired or you signed out.',
       'error.SESSION_REJECTED.fix': 'Sign in at sponsr.ru, copy the new SESS value and replace SPONSR_SESSION on the same Worker.',
       'error.RATE_LIMITED.cause': 'Sponsr temporarily limited requests.',
@@ -203,6 +254,8 @@ CrossPoint.registerPlugin(async (container, api) => {
       'error.unknown.fix': 'Try again. If the problem persists, follow the guide to update the bridge.',
       'error.save.readFailed.cause': 'Could not read the current settings from the SD card.',
       'error.save.readFailed.fix': 'Reload this page and save again.',
+      'error.save.corrupt.cause': 'The settings file config.json is damaged.',
+      'error.save.corrupt.fix': 'Check the file or restore a backup, then reload this page.',
       'error.save.writeFailed.cause': 'Could not write settings to the SD card.',
       'error.save.writeFailed.fix': 'Check the SD card and try again.',
       'error.unexpected.cause': 'An unexpected error occurred on this page.',
@@ -214,8 +267,27 @@ CrossPoint.registerPlugin(async (container, api) => {
       'help.setup': 'Инструкция по настройке',
       'help.update': 'Как обновить мост',
       'help.pages': 'Мост через Cloudflare Pages',
+      'help.key': 'Инструкция по ключу моста',
+      'help.key-recovery': 'Как заменить ключ моста',
+      'help.sess': 'Как найти SESS в браузере',
+      'help.deploy': 'Инструкция по развёртыванию',
+      'help.d1': 'Как создать и привязать базу D1',
+      'help.manual-worker': 'Ручная установка без GitHub или GitLab',
+      'help.connect': 'Инструкция по подключению',
+      'help.use': 'Как читать на ридере',
       'help.newTab': ' (откроется в новой вкладке)',
-      'key.heading': '1. Ключ моста',
+      'wizard.heading': 'Подключи ридер',
+      'wizard.requirements': 'Личный мост — это Cloudflare Worker, который получает твои посты Sponsr. Для настройки нужны браузер на компьютере и свой аккаунт Cloudflare.',
+      'wizard.start': 'Настроить с нуля',
+      'wizard.existing': 'У меня уже есть мост',
+      'wizard.open': 'Открыть мастер настройки',
+      'wizard.settings': 'Вернуться к настройкам',
+      'wizard.step': 'Шаг {number} из 5',
+      'wizard.back': 'Назад',
+      'wizard.next': 'Далее',
+      'settings.heading': 'Настройки моста',
+      'key.heading': 'Ключ моста',
+      'key.network': 'Ключ даёт ридеру доступ к Worker, который получает твои посты Sponsr. «Передача файлов» передаёт ключ по HTTP без шифрования. Используй доверенную сеть.',
       'key.hint': 'Ключ создаётся в этом браузере и остаётся в нём до проверки и сохранения. При проверке ридер передаёт'
         + ' ключ только твоему мосту, после сохранения ключ хранится на SD-карте ридера. Впиши его в секрет'
         + ' BRIDGE_TOKEN при развёртывании моста. Сохрани копию в менеджере паролей.'
@@ -223,6 +295,7 @@ CrossPoint.registerPlugin(async (container, api) => {
       'key.generate': 'Сгенерировать ключ',
       'key.label': 'Новый ключ',
       'key.copy': 'Скопировать',
+      'key.manual': 'Ключ также можно выделить и скопировать вручную.',
       'key.generated': 'Ключ создан и подставлен в поле «Ключ моста». Скопируй его в секрет BRIDGE_TOKEN.',
       'key.keepsSaved': 'На ридере пока сохранён прежний ключ. После замены BRIDGE_TOKEN сохрани новый ключ и на ридере.',
       'key.addressCleared': 'Поле «Адрес моста» очищено, чтобы новый ключ не ушёл на прежний мост. Введи адрес снова:'
@@ -230,7 +303,27 @@ CrossPoint.registerPlugin(async (container, api) => {
       'key.unavailable': 'Браузер не умеет создавать случайный ключ. Открой страницу в свежей версии Chrome, Firefox или Safari.',
       'copy.done': 'Ключ скопирован.',
       'copy.manual': 'Браузер не разрешил копирование. Ключ выделен: нажми Ctrl+C (на Mac ⌘C) или выдели его вручную.',
-      'bridge.heading': '2. Подключение',
+      'session.heading': 'Сессия Sponsr',
+      'session.signIn': 'Войти на sponsr.ru',
+      'session.tools': 'Открой инструменты разработчика клавишами Ctrl+Shift+I (на Mac ⌥⌘I) и найди файлы cookie сайта.',
+      'session.chrome': 'Chrome → Application (Приложение) → Storage (Хранилище) → Cookies → https://sponsr.ru',
+      'session.firefox': 'Firefox → Storage (Хранилище) → Cookies → https://sponsr.ru',
+      'session.secret': 'Скопируй значение (Value) строки SESS. Оно даёт доступ к аккаунту Sponsr. Вставь его только в секрет SPONSR_SESSION своего Worker. Не передавай его ридеру и не помещай в ссылки, переписку и скриншоты.',
+      'deploy.heading': 'Разверни личный мост',
+      'deploy.hint': 'В базе D1 хранится история скачиваний и чтения.',
+      'deploy.newTabs': 'Ссылки на этом шаге открываются в новой вкладке.',
+      'deploy.action': 'Развернуть в Cloudflare',
+      'deploy.secrets': 'В форме Deploy укажи ключ моста в BRIDGE_TOKEN, значение SESS — в SPONSR_SESSION. Если форма не спросила секреты, добавь оба с типом Secret в Workers & Pages → твой Worker → Settings → Variables and Secrets и повтори Deploy.',
+      'deploy.database': 'Создай базу D1 для DB. В Workers & Pages → твой Worker → Bindings проверь, что привязка D1 называется DB. Если её нет, добавь там же.',
+      'deploy.address': 'Скопируй HTTPS-адрес Worker со страницы обзора в Cloudflare. Вернись в эту вкладку и нажми «Далее». Если вкладка закрылась, выбери «У меня уже есть мост» и введи адрес и сохранённый ключ.',
+      'deploy.existing': 'Настраиваешь ридер повторно? Используй прежний Worker и его базу D1, чтобы сохранить историю.',
+      'bridge.heading': 'Подключение к мосту',
+      'bridge.hint': 'Вставь HTTPS-адрес Worker и введи ключ моста. «Проверить подключение» проверит доступ с ридера. «Проверить и сохранить» запишет настройки на SD-карту после успешной проверки.',
+      'first.heading': 'Прочитай первый пост',
+      'first.exit': 'На ридере выйди из «Передачи файлов» (File Transfer) и вернись на главный экран.',
+      'first.catalog': 'Открой Plugins → Sponsr → {fresh} и выбери пост, чтобы скачать EPUB. Если список пуст, открой {all}.',
+      'first.folder': 'Открой «Обзор файлов» (Browse Files), перейди в {folder} и открой EPUB в папке проекта.',
+      'first.settings': 'Открыть настройки',
       'language.label': 'Язык каталога на ридере',
       'folder.label': 'Папка загрузки на SD-карте',
       'folder.hint': 'Оставь поле пустым для /sponsr или укажи, например, /Книги/Статьи. У каждого проекта будет своя подпапка. Старые книги останутся на месте.',
@@ -241,6 +334,7 @@ CrossPoint.registerPlugin(async (container, api) => {
       'error.save.tooLarge.fix': 'Сократи путь или проверь, нет ли в config.json лишних полей.',
       'address.label': 'Адрес моста',
       'address.placeholder': 'https://sponsr-bridge.example.workers.dev',
+      'address.savedInvalid': 'Сохранённый адрес моста некорректен. Вставь HTTPS-адрес Worker из Cloudflare или адрес Pages.',
       'address.changed': 'Внимание: адрес отличается от сохранённого моста {saved}.\n'
         + 'Меняй адрес, только если это другой адрес того же личного моста с тем же аккаунтом Sponsr,'
         + ' например адрес Pages или свой домен того же Worker.\n'
@@ -257,18 +351,18 @@ CrossPoint.registerPlugin(async (container, api) => {
       'progress.service': 'Проверяю, что по адресу отвечает мост…',
       'progress.catalog': 'Проверяю доступ к Sponsr и загружаю список проектов…',
       'progress.save': 'Сохраняю настройки на SD-карту…',
-      'load.empty': 'Создай ключ, разверни мост по инструкции и вставь его адрес.',
+      'load.partial': 'Продолжи настройку с данными, которые уже есть на ридере.',
       'load.saved': 'Мост настроен. На ридере открой Home → Plugins → Sponsr.',
-      'load.failed': 'Не удалось прочитать сохранённые настройки с SD-карты. Обнови страницу.',
-      'load.corrupt': 'Файл настроек повреждён. Проверь и сохрани подключение заново.',
+      'load.heading': 'Настройки недоступны',
+      'load.failed': 'Не удалось прочитать сохранённые настройки с SD-карты. Проверь, что ридер в режиме «Передача файлов», и повтори чтение.',
+      'load.corrupt': 'Файл настроек повреждён. Проверь config.json или восстанови резервную копию и повтори чтение.',
+      'load.retry': 'Прочитать настройки снова',
       'result.checkFailed': 'Проверка не пройдена.',
       'result.saveFailed': 'Не сохранено. Прежние настройки не изменены.',
       'result.checked': 'Подключение работает. Проектов в подписках: {count}.',
-      'result.saved': 'Настройки сохранены. Проектов в подписках: {count}. На ридере открой Home → Plugins → Sponsr.',
+      'result.saved': 'Настройки сохранены. Проектов в подписках: {count}.',
       'detail.stage': 'Этап: {stage}.',
       'detail.cause': 'Причина: {cause}',
-      'detail.bridgeSaid': 'Мост сообщил: {message}',
-      'detail.code': 'Код ошибки: {code}.',
       'detail.fix': 'Что сделать: {fix}',
       'stage.address': 'адрес и ключ',
       'stage.service': 'связь с мостом',
@@ -302,7 +396,7 @@ CrossPoint.registerPlugin(async (container, api) => {
       'error.address.path.cause': 'в адресе есть путь, параметры или имя пользователя.',
       'error.address.path.fix': 'Оставь только начало адреса, например https://sponsr-bridge.example.workers.dev.',
       'error.token.empty.cause': 'не указан ключ моста.',
-      'error.token.empty.fix': 'Вставь ключ моста или создай его кнопкой «Сгенерировать ключ». ' + KEY_RECOVERY_RU,
+      'error.token.empty.fix': 'Вставь ключ моста или выбери «Назад» → «Настроить с нуля», чтобы создать ключ. Для существующего Worker замени BRIDGE_TOKEN перед сохранением.',
       'error.token.newAddress.cause': 'сохранённый ключ относится к другому адресу моста.',
       'error.token.newAddress.fix': 'Вставь ключ того же Worker из менеджера паролей. ' + KEY_RECOVERY_RU,
       'error.token.invalid.cause': 'ключ должен состоять из 32–128 латинских букв, цифр и знаков . _ ~ -.',
@@ -324,7 +418,7 @@ CrossPoint.registerPlugin(async (container, api) => {
         + ' в SPONSR_SESSION — значение SESS с сайта Sponsr. Сессию вводи только в Worker.'
         + ' Если создал новый ключ, сохрани его и на ридере.',
       'error.BAD_KEY.cause': 'мост не принял ключ.',
-      'error.BAD_KEY.fix': 'Вставь ключ моста целиком, без пробелов. ' + KEY_RECOVERY_RU,
+      'error.BAD_KEY.fix': 'Проверь, что ключ совпадает с BRIDGE_TOKEN в твоём Worker. Вставь ключ целиком, без пробелов. ' + KEY_RECOVERY_RU,
       'error.SESSION_REJECTED.cause': 'Sponsr не принял сессию: она истекла или ты вышел из аккаунта.',
       'error.SESSION_REJECTED.fix': 'Войди на sponsr.ru, скопируй новое значение SESS и замени секрет SPONSR_SESSION в том же Worker.',
       'error.RATE_LIMITED.cause': 'Sponsr временно ограничил частоту запросов.',
@@ -339,6 +433,8 @@ CrossPoint.registerPlugin(async (container, api) => {
       'error.unknown.fix': 'Повтори проверку. Если ошибка не проходит, обнови мост по инструкции.',
       'error.save.readFailed.cause': 'не удалось прочитать текущие настройки на SD-карте.',
       'error.save.readFailed.fix': 'Обнови страницу и повтори сохранение.',
+      'error.save.corrupt.cause': 'файл настроек повреждён.',
+      'error.save.corrupt.fix': 'Проверь config.json или восстанови резервную копию и обнови страницу.',
       'error.save.writeFailed.cause': 'не удалось записать настройки на SD-карту.',
       'error.save.writeFailed.fix': 'Проверь карту памяти и повтори сохранение.',
       'error.unexpected.cause': 'непредвиденная ошибка на странице.',
@@ -348,9 +444,10 @@ CrossPoint.registerPlugin(async (container, api) => {
 
   const languages = [].concat(globalThis.navigator?.languages ?? [], globalThis.navigator?.language ?? []);
   const locale = languages.map(tag => String(tag).toLowerCase().split('-')[0]).find(tag => tag === 'ru' || tag === 'en') ?? 'en';
-  const DOCS_URL = 'https://github.com/demshin/sponsr.crosspoint-plugin/'
-    + (locale === 'ru' ? 'blob/v' + PLUGIN_VERSION + '/README.ru.md' : 'tree/v' + PLUGIN_VERSION);
-  const HELP = { setup: DOCS_URL + '#setup', update: DOCS_URL + '#update', pages: DOCS_URL + '#pages' };
+  const REPO_URL = 'https://github.com/demshin/sponsr.crosspoint-plugin/';
+  const DOCS_URL = REPO_URL + (locale === 'ru' ? 'blob/v' + PLUGIN_VERSION + '/README.ru.md' : 'tree/v' + PLUGIN_VERSION);
+  // Cloudflare's Deploy button resolves the Worker directory on the release branch.
+  const DEPLOY_URL = 'https://deploy.workers.cloudflare.com/?url=' + REPO_URL + 'tree/release-' + PLUGIN_VERSION + '/worker';
 
   function t(key, vars) {
     const text = STRINGS[locale][key] ?? STRINGS.ru[key] ?? key;
@@ -361,9 +458,36 @@ CrossPoint.registerPlugin(async (container, api) => {
     return String(value).replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
   }
 
-  function helpLink(name) {
-    return '<a href="' + esc(HELP[name]) + '" target="_blank" rel="noopener noreferrer">'
-      + esc(t('help.' + name)) + esc(t('help.newTab')) + '</a>';
+  function externalLink(url, label, { sharedTabHint = false, primary = false } = {}) {
+    const text = esc(t(label));
+    const hint = esc(t('help.newTab'));
+    return '<a' + (primary ? ' class="sponsr-cp-deploy"' : '') + ' href="' + esc(url) + '" target="_blank" rel="noopener noreferrer"'
+      + (sharedTabHint ? ' aria-label="' + text + hint + '"' : '') + '>' + text + (sharedTabHint ? '' : hint) + '</a>';
+  }
+
+  function helpLink(anchor, options) {
+    return externalLink(DOCS_URL + '#' + anchor, 'help.' + anchor, options);
+  }
+
+  function button(ref, label, { primary = false, link = false, hidden = false } = {}) {
+    const style = link ? 'sponsr-cp-link' : 'sponsr-cp-button' + (primary ? ' sponsr-cp-primary' : '');
+    return '<button type="button" class="' + style + '" data-ref="' + ref + '"' + (hidden ? ' hidden' : '') + '>'
+      + esc(t(label)) + '</button>';
+  }
+
+  function heading(ref, label, number) {
+    return '<h3 tabindex="-1" data-ref="' + ref + '"' + (number ? ' aria-describedby="sponsr-step-' + number + '"' : '')
+      + '>' + esc(t(label)) + '</h3>';
+  }
+
+  function step(number, ref) {
+    return '<p class="sponsr-cp-step" id="sponsr-step-' + number + '"' + (ref ? ' data-ref="' + ref + '" hidden' : '') + '>'
+      + esc(t('wizard.step', { number })) + '</p>';
+  }
+
+  function navigation(prefix) {
+    return '<div class="sponsr-cp-actions">' + button(prefix + 'Back', 'wizard.back')
+      + button(prefix + 'Next', 'wizard.next', { primary: true }) + '</div>';
   }
 
   // The label wraps its input, so no element ids are needed on a page shared by plugins.
@@ -371,59 +495,141 @@ CrossPoint.registerPlugin(async (container, api) => {
     return '<label class="sponsr-cp-field"><span class="sponsr-cp-label">' + esc(label) + '</span>' + input + '</label>';
   }
 
+  const deployLinkOptions = { sharedTabHint: true };
   // Only static, escaped strings go through innerHTML; runtime data uses textContent.
   // The form never submits natively: it starts disabled and its handler always
-  // prevents the default, so the key cannot end up in a URL or a request body.
+  // prevents the default. None of the controls have names for native submission.
   container.innerHTML = [
     '<div lang="' + esc(locale) + '" class="sponsr-cp">',
     '<style>' + CSS + '</style>',
     '<h2>' + esc(t('title')) + '</h2>',
     '<p>' + esc(t('intro')) + '</p>',
-    '<p>' + helpLink('setup') + '</p>',
     '<form data-ref="form" method="post" autocomplete="off" novalidate><fieldset data-ref="fields" disabled>',
-    '<h3>' + esc(t('key.heading')) + '</h3>',
+    '<section data-ref="readError" hidden>',
+    heading('readErrorHeading', 'load.heading'),
+    '<div class="sponsr-cp-actions">' + button('retryRead', 'load.retry', { primary: true }) + '</div>',
+    '</section>',
+    '<section data-ref="choices" hidden>',
+    heading('choicesHeading', 'wizard.heading'),
+    '<p>' + esc(t('wizard.requirements')) + '</p>',
+    '<div class="sponsr-cp-actions">' + button('start', 'wizard.start', { primary: true })
+      + button('existing', 'wizard.existing') + '</div>',
+    '<p>' + helpLink('setup') + '</p>',
+    button('returnSettings', 'wizard.settings', { link: true, hidden: true }),
+    '</section>',
+    '<section data-ref="keyStep" hidden>',
+    step(1), heading('keyHeading', 'key.heading', 1),
+    '<p>' + esc(t('key.network')) + '</p>',
     '<p class="sponsr-cp-hint">' + esc(t('key.hint')) + '</p>',
-    '<div class="sponsr-cp-actions"><button type="button" class="sponsr-cp-button" data-ref="generate">'
-      + esc(t('key.generate')) + '</button></div>',
+    '<div class="sponsr-cp-actions">' + button('generate', 'key.generate') + '</div>',
     '<div data-ref="keyBox" hidden>'
       + field(t('key.label'), '<input class="sponsr-cp-input sponsr-cp-key" data-ref="generated" type="text" readonly'
         + ' spellcheck="false" autocomplete="off" autocapitalize="off">')
-      + '<div class="sponsr-cp-actions"><button type="button" class="sponsr-cp-button" data-ref="copy">'
-      + esc(t('key.copy')) + '</button></div></div>',
-    '<h3>' + esc(t('bridge.heading')) + '</h3>',
+      + '<div class="sponsr-cp-actions">' + button('copy', 'key.copy') + '</div>'
+      + '<p class="sponsr-cp-hint">' + esc(t('key.manual')) + '</p></div>',
+    '<p>' + helpLink('key') + '</p>',
+    navigation('key'), '</section>',
+    '<section data-ref="sessionStep" hidden>',
+    step(2), heading('sessionHeading', 'session.heading', 2),
+    '<p>' + externalLink('https://sponsr.ru/', 'session.signIn') + '</p>',
+    '<p>' + esc(t('session.tools')) + '</p>',
+    '<ul><li>' + esc(t('session.chrome')) + '</li><li>' + esc(t('session.firefox')) + '</li></ul>',
+    '<p>' + esc(t('session.secret')) + '</p>',
+    '<p>' + helpLink('sess') + '</p>',
+    navigation('session'), '</section>',
+    '<section data-ref="deployStep" hidden>',
+    step(3), heading('deployHeading', 'deploy.heading', 3),
+    '<p>' + esc(t('deploy.hint')) + '</p>',
+    '<p class="sponsr-cp-hint">' + esc(t('deploy.newTabs')) + '</p>',
+    '<p>' + externalLink(DEPLOY_URL, 'deploy.action', { ...deployLinkOptions, primary: true }) + '</p>',
+    '<ol><li>' + esc(t('deploy.secrets')) + '</li><li>' + esc(t('deploy.database')) + ' ' + helpLink('d1', deployLinkOptions)
+      + '</li><li>' + esc(t('deploy.address')) + '</li></ol>',
+    '<p>' + helpLink('deploy', deployLinkOptions) + '<br>' + helpLink('manual-worker', deployLinkOptions) + '</p>',
+    '<p>' + esc(t('deploy.existing')) + ' ' + helpLink('update', deployLinkOptions) + '</p>',
+    navigation('deploy'), '</section>',
+    '<section data-ref="connection" hidden>',
+    step(4, 'connectionStep'), heading('connectionHeading', 'bridge.heading'),
+    '<p class="sponsr-cp-hint" data-ref="connectionHint">' + esc(t('bridge.hint')) + ' ' + helpLink('connect') + '</p>',
+    '<p class="sponsr-cp-hint" data-ref="savedAddressHint" hidden>' + esc(t('address.savedInvalid')) + '</p>',
+    field(t('address.label'), '<input class="sponsr-cp-input" data-ref="address" type="url" inputmode="url"'
+      + ' spellcheck="false" autocapitalize="off" placeholder="' + esc(t('address.placeholder')) + '">'),
+    '<p class="sponsr-cp-warning" data-ref="originWarning" role="alert" hidden></p>',
+    field(t('token.label'), '<input class="sponsr-cp-input" data-ref="token" type="password" autocomplete="off"'
+      + ' spellcheck="false" autocapitalize="off" data-1p-ignore data-lpignore="true">'),
     field(t('language.label'), '<select class="sponsr-cp-input" data-ref="language">'
       + '<option value="ru" lang="ru">Русский</option><option value="en" lang="en">English</option></select>'),
     field(t('folder.label'), '<input class="sponsr-cp-input" data-ref="folder" type="text" placeholder="/sponsr"'
       + ' spellcheck="false" autocapitalize="off" aria-describedby="sponsr-folder-hint">'),
     '<p id="sponsr-folder-hint" class="sponsr-cp-hint">' + esc(t('folder.hint')) + '</p>',
-    field(t('address.label'), '<input class="sponsr-cp-input" data-ref="address" name="address" type="url" inputmode="url"'
-      + ' spellcheck="false" autocapitalize="off" placeholder="' + esc(t('address.placeholder')) + '">'),
-    '<p class="sponsr-cp-warning" data-ref="originWarning" role="alert" hidden></p>',
-    field(t('token.label'), '<input class="sponsr-cp-input" data-ref="token" name="token" type="password" autocomplete="off"'
-      + ' spellcheck="false" autocapitalize="off" data-1p-ignore data-lpignore="true">'),
     '<div class="sponsr-cp-actions">'
       + '<button type="submit" class="sponsr-cp-button sponsr-cp-primary" data-ref="save">' + esc(t('action.save')) + '</button>'
-      + '<button type="button" class="sponsr-cp-button" data-ref="check">' + esc(t('action.check')) + '</button></div>',
+      + button('check', 'action.check') + button('connectionBack', 'wizard.back', { hidden: true }) + '</div>',
+    button('openWizard', 'wizard.open', { link: true, hidden: true }),
+    '</section>',
+    '<section data-ref="firstPost" hidden>',
+    step(5), heading('firstPostHeading', 'first.heading', 5),
+    '<ol><li>' + esc(t('first.exit')) + '</li><li data-ref="firstPostCatalog"></li><li data-ref="firstPostFolder"></li></ol>',
+    '<p>' + helpLink('use') + '</p>',
+    button('editSettings', 'first.settings', { link: true }),
+    '</section>',
     '</fieldset></form>',
     '<div class="sponsr-cp-result" role="status" aria-live="polite"><p data-ref="status"></p>'
-      + '<p class="sponsr-cp-details" data-ref="details"></p></div>',
-    '<p data-ref="helpSetup" hidden>' + helpLink('setup') + '</p>',
-    '<p data-ref="helpUpdate" hidden>' + helpLink('update') + '</p>',
-    '<p data-ref="helpPages" hidden>' + helpLink('pages') + '</p>',
+      + '<p class="sponsr-cp-details" id="sponsr-check-details" data-ref="details"></p></div>',
+    ...Object.entries(HELP_REFS).map(([name, ref]) => '<p data-ref="' + ref + '" hidden>' + helpLink(name) + '</p>'),
     '<p class="sponsr-cp-versions" data-ref="versions"></p>',
     '</div>',
   ].join('');
 
+  const screens = {
+    readError: 'readErrorHeading', choices: 'choicesHeading', keyStep: 'keyHeading', sessionStep: 'sessionHeading',
+    deployStep: 'deployHeading', connection: 'connectionHeading', firstPost: 'firstPostHeading',
+  };
   const el = {};
-  for (const ref of ['form', 'fields', 'generate', 'keyBox', 'generated', 'copy', 'language', 'address', 'originWarning', 'token', 'check',
-    'folder', 'status', 'details', 'helpSetup', 'helpUpdate', 'helpPages', 'versions']) {
+  for (const ref of ['form', 'fields', ...Object.keys(screens), ...Object.values(screens), 'retryRead', 'start', 'existing', 'returnSettings',
+    'generate', 'keyBox', 'generated', 'copy', 'keyBack', 'keyNext', 'sessionBack', 'sessionNext', 'deployBack', 'deployNext',
+    'connectionStep', 'connectionHint', 'connectionBack', 'openWizard', 'language', 'address', 'savedAddressHint', 'originWarning', 'token', 'check',
+    'folder', 'firstPostCatalog', 'firstPostFolder', 'editSettings', 'status', 'details', ...Object.values(HELP_REFS), 'versions']) {
     el[ref] = container.querySelector('[data-ref="' + ref + '"]');
   }
 
   const configPath = api.dir + '/config.json';
   let saved = {};
-  let loaded = false;
   let busy = false;
+  let screen;
+  let flow;
+  let hasSettings = false;
+
+  function showScreen(next, focus = true) {
+    screen = next;
+    for (const name of Object.keys(screens)) el[name].hidden = name !== next;
+    const settings = flow === 'settings';
+    el.connectionHeading.textContent = t(settings ? 'settings.heading' : 'bridge.heading');
+    if (settings) el.connectionHeading.removeAttribute('aria-describedby');
+    else el.connectionHeading.setAttribute('aria-describedby', 'sponsr-step-4');
+    el.connectionStep.hidden = settings;
+    el.connectionHint.hidden = settings;
+    el.connectionBack.hidden = settings;
+    el.openWizard.hidden = !settings;
+    el.returnSettings.hidden = !hasSettings;
+    if (focus && next) el[screens[next]].focus();
+  }
+
+  function go(next, nextFlow = flow) {
+    flow = nextFlow;
+    if (screen === 'connection') clearInvalid();
+    show('');
+    showScreen(next);
+  }
+
+  function restoreSavedFields(defaultLanguage = 'ru') {
+    el.token.value = '';
+    el.generated.value = '';
+    el.keyBox.hidden = true;
+    el.address.value = savedBridge();
+    el.folder.value = typeof saved.dest_dir === 'string' ? saved.dest_dir : '';
+    el.language.value = saved.catalog_language === 'en' ? 'en' : defaultLanguage;
+    updateOriginWarning();
+  }
 
   function show(status, details = [], help = []) {
     el.status.textContent = status;
@@ -438,25 +644,9 @@ CrossPoint.registerPlugin(async (container, api) => {
     try { input.setSelectionRange?.(0, String(input.value).length); } catch { /* Not a text input. */ }
   }
 
-  function originOf(value) {
-    try {
-      const url = new URL(String(value));
-      return url.protocol === 'https:' ? url.origin : '';
-    } catch {
-      return '';
-    }
-  }
-
   function parseJson(body) {
     if (body && typeof body === 'object') return body;
     try { return JSON.parse(String(body ?? '')); } catch { return null; }
-  }
-
-  function cleanMessage(value, token) {
-    if (typeof value !== 'string') return '';
-    // Defensive: a bridge error must never echo the key back onto the page.
-    const text = token ? value.split(token).join('…') : value;
-    return text.replace(/[\u0000-\u001f\u007f]+/g, ' ').trim().slice(0, 200);
   }
 
   function toBase64(text) {
@@ -487,6 +677,16 @@ CrossPoint.registerPlugin(async (container, api) => {
     return { state: 'ok', config: data };
   }
 
+  function containsBridgeKey(value) {
+    const lower = value.toLowerCase();
+    return [saved.token, el.token.value.trim(), el.generated.value].some(key =>
+      typeof key === 'string' && KEY_PATTERN.test(key) && lower.includes(key.toLowerCase()));
+  }
+
+  function isOriginOnly(url) {
+    return !url.username && !url.password && !url.search && !url.hash && url.pathname === '/';
+  }
+
   function parseAddress(raw) {
     let text = String(raw ?? '').trim();
     if (!text) return { error: 'address.empty' };
@@ -494,21 +694,21 @@ CrossPoint.registerPlugin(async (container, api) => {
     if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(text)) text = 'https://' + text;
     let url;
     try { url = new URL(text); } catch { return { error: 'address.invalid' }; }
+    if (containsBridgeKey(url.href)) return { error: 'address.invalid' };
     if (url.protocol !== 'https:') return { error: 'address.https' };
     if (!url.hostname) return { error: 'address.invalid' };
-    if (url.username || url.password || url.search || url.hash || url.pathname !== '/') return { error: 'address.path' };
+    if (!isOriginOnly(url)) return { error: 'address.path' };
     return { origin: url.origin, hostname: url.hostname };
   }
 
   // The saved address as the reader uses it, including a legacy non-HTTPS one.
   function savedBridge() {
-    const text = typeof saved.worker_url === 'string' ? saved.worker_url.trim() : '';
-    if (!text) return '';
+    if (typeof saved.worker_url !== 'string') return '';
     try {
-      const origin = new URL(text).origin;
-      return origin && origin !== 'null' ? origin : text;
+      const url = new URL(saved.worker_url);
+      return ['https:', 'http:'].includes(url.protocol) && isOriginOnly(url) && !containsBridgeKey(url.href) ? url.origin : '';
     } catch {
-      return text;
+      return '';
     }
   }
 
@@ -519,9 +719,13 @@ CrossPoint.registerPlugin(async (container, api) => {
   function updateOriginWarning() {
     const previous = savedBridge();
     const typed = parseAddress(el.address.value);
+    const invalidSavedAddress = saved.worker_url != null && saved.worker_url !== '' && !previous.startsWith('https://');
+    el.savedAddressHint.hidden = !invalidSavedAddress || Boolean(typed.origin);
     const changed = Boolean(previous && typed.origin && typed.origin !== previous);
     el.originWarning.textContent = changed ? t('address.changed', { saved: previous }) : '';
     el.originWarning.hidden = !changed;
+    const keepsKey = typed.origin && typed.origin === previous && typeof saved.token === 'string' && KEY_PATTERN.test(saved.token);
+    el.token.placeholder = keepsKey ? t('token.saved') : '';
   }
 
   // CrossPoint falls back to the manifest if it rejects dest_dir. Catch unsafe FAT paths before saving.
@@ -547,7 +751,7 @@ CrossPoint.registerPlugin(async (container, api) => {
     let token = typed;
     if (!token) {
       if (typeof saved.token !== 'string' || !saved.token) return { error: 'token.empty', field: el.token };
-      if (originOf(saved.worker_url) !== address.origin) return { error: 'token.newAddress', field: el.token };
+      if (savedBridge() !== address.origin) return { error: 'token.newAddress', field: el.token };
       token = saved.token;
     }
     if (!KEY_PATTERN.test(token)) return { error: typed ? 'token.invalid' : 'token.empty', field: el.token };
@@ -573,7 +777,7 @@ CrossPoint.registerPlugin(async (container, api) => {
     if (result.status === 200 && data?.service === SERVICE_ID) {
       return {
         ok: true,
-        version: typeof data.version === 'string' && /^\d+\.\d+\.\d+/.test(data.version) ? data.version.slice(0, 32) : '',
+        version: typeof data.version === 'string' && /^\d{1,6}\.\d{1,6}\.\d{1,6}$/.test(data.version) ? data.version : '',
         capabilities: Array.isArray(data.capabilities) ? data.capabilities.filter(item => typeof item === 'string') : null,
       };
     }
@@ -599,16 +803,13 @@ CrossPoint.registerPlugin(async (container, api) => {
       // Bridges before 0.4.0 answer with only an error text; the status still tells a few cases apart.
       if (!code && result.status === 401) code = 'BAD_KEY';
       if (!code && result.status === 429) code = 'RATE_LIMITED';
-      if (!code && result.status === 503 && cleanMessage(data?.error, target.token) === LEGACY_RATE_LIMITED) {
+      if (!code && result.status === 503 && data?.error === LEGACY_RATE_LIMITED) {
         code = 'RATE_LIMITED';
       }
-      const known = KNOWN_CODES.includes(code);
       // History is checked apart from Sponsr access: a broken D1 binding must
-      // not read as an expired session or as "every post is new".
-      return failure(code === 'HISTORY_UNAVAILABLE' ? 'history' : 'catalog', known ? code : 'unknown', {
+      // not read as an expired session. Never display arbitrary bridge strings.
+      return failure(code === 'HISTORY_UNAVAILABLE' ? 'history' : 'catalog', KNOWN_CODES.includes(code) ? code : 'unknown', {
         vars: { status: result.status },
-        code: known ? '' : code,
-        message: known ? '' : cleanMessage(data?.error, target.token),
       });
     }
     if (!validLists(data?.lists)) return failure('catalog', 'BAD_RESPONSE');
@@ -655,6 +856,7 @@ CrossPoint.registerPlugin(async (container, api) => {
     // Re-read right before writing so fields from older plugin versions survive.
     const current = await readConfig();
     if (current.state === 'failed') return failure('save', 'save.readFailed');
+    if (current.state === 'corrupt') return failure('save', 'save.corrupt');
     const config = { ...current.config, worker_url: target.origin, token: target.token, catalog_language: target.language };
     if (target.folder && target.folder !== '/sponsr') config.dest_dir = target.folder;
     else delete config.dest_dir;
@@ -702,8 +904,6 @@ CrossPoint.registerPlugin(async (container, api) => {
       t('detail.stage', { stage: t('stage.' + result.stage) }),
       t('detail.cause', { cause: t('error.' + result.error + '.cause', vars) }),
     ];
-    if (result.message) details.push(t('detail.bridgeSaid', { message: result.message }));
-    if (result.code) details.push(t('detail.code', { code: result.code }));
     details.push(t('detail.fix', { fix: t('error.' + result.error + '.fix', vars) }));
     const help = ERROR_HELP[result.error];
     show(t(store ? 'result.saveFailed' : 'result.checkFailed'), details, help ? [help] : []);
@@ -713,20 +913,24 @@ CrossPoint.registerPlugin(async (container, api) => {
     const details = [t('ok.service'), t('ok.catalog'), t('ok.history')];
     if (catalog.truncated) details.push(t('ok.truncated'));
     const notes = capabilityNotes(service);
-    details.push(...notes.lines, t('ok.download'), t('ok.events'));
+    details.push(...notes.lines);
+    if (!store) details.push(t('ok.download'));
+    details.push(t('ok.events'));
     const vars = { count: catalog.projects };
     show(t(store ? 'result.saved' : 'result.checked', vars), details, notes.update ? ['update'] : []);
   }
 
   function clearInvalid() {
-    el.folder.removeAttribute('aria-invalid');
-    el.address.removeAttribute('aria-invalid');
-    el.token.removeAttribute('aria-invalid');
+    for (const field of [el.folder, el.address, el.token]) {
+      field.removeAttribute('aria-invalid');
+      field.removeAttribute('aria-describedby');
+    }
+    el.folder.setAttribute('aria-describedby', 'sponsr-folder-hint');
   }
 
   async function run(store) {
     // The flag is set before any await, so a second click or Enter is ignored.
-    if (!loaded || busy) return;
+    if (screen !== 'connection' || busy) return;
     busy = true;
     clearInvalid();
     // A version from an earlier check must not describe the bridge checked now.
@@ -738,6 +942,8 @@ CrossPoint.registerPlugin(async (container, api) => {
       busy = false;
       reportFailure({ stage: target.field === el.folder ? 'folder' : 'address', error: target.error }, store);
       target.field.setAttribute('aria-invalid', 'true');
+      target.field.setAttribute('aria-describedby', target.field === el.folder
+        ? 'sponsr-folder-hint sponsr-check-details' : 'sponsr-check-details');
       target.field.focus?.();
       return;
     }
@@ -761,11 +967,15 @@ CrossPoint.registerPlugin(async (container, api) => {
         if (!result.ok) return reportFailure(result, store);
         // The saved key is never shown again.
         el.token.value = '';
-        el.token.placeholder = t('token.saved');
         el.generated.value = '';
         el.keyBox.hidden = true;
         el.address.value = target.origin;
         updateOriginWarning();
+        const lists = target.language === 'en' ? { fresh: 'New', all: 'All posts' } : { fresh: '«Новые»', all: '«Вся лента»' };
+        el.firstPostCatalog.textContent = t('first.catalog', lists);
+        el.firstPostFolder.textContent = t('first.folder', { folder: saved.dest_dir ?? '/sponsr' });
+        hasSettings = true;
+        showScreen('firstPost');
       }
       reportSuccess(service, catalog, store);
     } catch {
@@ -777,7 +987,7 @@ CrossPoint.registerPlugin(async (container, api) => {
   }
 
   function generateKey() {
-    if (!loaded || busy) return;
+    if (screen !== 'keyStep' || busy) return;
     const random = globalThis.crypto;
     // getRandomValues works on plain-HTTP LAN pages, unlike crypto.subtle and randomUUID.
     if (!random || typeof random.getRandomValues !== 'function') {
@@ -802,8 +1012,8 @@ CrossPoint.registerPlugin(async (container, api) => {
       el.address.value = '';
       // The shown version belongs to the old bridge, not to the one the key is for.
       showVersions();
-      updateOriginWarning();
     }
+    updateOriginWarning();
     const hasSavedKey = typeof saved.token === 'string' && saved.token !== '';
     const status = hasSavedKey ? t('key.generated') + ' ' + t('key.keepsSaved') : t('key.generated');
     show(status, clearAddress ? [t('key.addressCleared')] : []);
@@ -811,16 +1021,13 @@ CrossPoint.registerPlugin(async (container, api) => {
 
   function showsSavedAddress() {
     const typed = String(el.address.value ?? '').trim();
-    if (!typed) return false;
-    const savedOrigin = originOf(saved.worker_url);
-    if (savedOrigin && parseAddress(typed).origin === savedOrigin) return true;
-    // A saved address that is not valid HTTPS is shown verbatim on load.
-    return typeof saved.worker_url === 'string' && typed === saved.worker_url.trim();
+    const previous = savedBridge();
+    return Boolean(previous && (typed === previous || parseAddress(typed).origin === previous));
   }
 
   async function copyKey() {
     const key = el.generated.value;
-    if (!key) return;
+    if (screen !== 'keyStep' || !key) return;
     selectAll(el.generated);
     let copied = false;
     const clipboard = globalThis.navigator?.clipboard;
@@ -831,6 +1038,7 @@ CrossPoint.registerPlugin(async (container, api) => {
         copied = true;
       } catch { /* Fall back to the selection copy below. */ }
     }
+    if (screen !== 'keyStep' || el.generated.value !== key) return;
     if (!copied) {
       try { copied = globalThis.document?.execCommand?.('copy') === true; } catch { copied = false; }
     }
@@ -850,21 +1058,51 @@ CrossPoint.registerPlugin(async (container, api) => {
   el.generated.addEventListener('focus', () => selectAll(el.generated));
   el.generated.addEventListener('click', () => selectAll(el.generated));
 
+  for (const [buttonRef, next] of Object.entries({
+    keyBack: 'choices', keyNext: 'sessionStep', sessionBack: 'keyStep', sessionNext: 'deployStep',
+    deployBack: 'sessionStep', deployNext: 'connection', openWizard: 'choices',
+  })) el[buttonRef].addEventListener('click', () => go(next));
+  el.start.addEventListener('click', () => go('keyStep', 'new'));
+  el.existing.addEventListener('click', () => go('connection', 'existing'));
+  el.connectionBack.addEventListener('click', () => go(flow === 'new' ? 'deployStep' : 'choices'));
+  el.returnSettings.addEventListener('click', () => {
+    restoreSavedFields();
+    clearInvalid();
+    showVersions();
+    go('connection', 'settings');
+  });
+  el.editSettings.addEventListener('click', () => go('connection', 'settings'));
+  el.retryRead.addEventListener('click', () => loadSettings(true));
+
+  async function loadSettings(retry = false) {
+    if (busy) return;
+    busy = true;
+    el.fields.disabled = true;
+    show(t('progress.load'));
+    const initial = await readConfig();
+    busy = false;
+    el.fields.disabled = false;
+    if (initial.state === 'failed' || initial.state === 'corrupt') {
+      show(t('load.' + initial.state));
+      showScreen('readError', retry);
+      return;
+    }
+
+    saved = initial.config;
+    // Pre-0.5.1 readers have no catalog_language. Keep their existing Russian catalog.
+    restoreSavedFields(initial.state === 'missing' ? locale : 'ru');
+    const hasKey = typeof saved.token === 'string' && KEY_PATTERN.test(saved.token);
+    hasSettings = hasKey && el.address.value.startsWith('https://');
+    flow = hasSettings ? 'settings' : 'existing';
+    if (initial.state === 'missing') {
+      show('');
+      showScreen('choices', retry);
+    } else {
+      show(t(hasSettings ? 'load.saved' : 'load.partial'));
+      showScreen('connection', retry);
+    }
+  }
+
   showVersions();
-  show(t('progress.load'));
-  const initial = await readConfig();
-  saved = initial.config;
-  el.folder.value = typeof saved.dest_dir === 'string' ? saved.dest_dir : '';
-  // Pre-0.5.1 readers have no catalog_language. Keep their existing Russian catalog.
-  el.language.value = initial.state === 'missing' ? locale : (saved.catalog_language === 'en' ? 'en' : 'ru');
-  const savedOrigin = originOf(saved.worker_url);
-  el.address.value = savedOrigin || (typeof saved.worker_url === 'string' ? saved.worker_url : '');
-  const hasKey = typeof saved.token === 'string' && saved.token !== '';
-  if (hasKey) el.token.placeholder = t('token.saved');
-  if (initial.state === 'failed') show(t('load.failed'));
-  else if (initial.state === 'corrupt') show(t('load.corrupt'));
-  else if (hasKey && savedOrigin) show(t('load.saved'));
-  else show(t('load.empty'), [], ['setup']);
-  loaded = true;
-  el.fields.disabled = false;
+  await loadSettings();
 });

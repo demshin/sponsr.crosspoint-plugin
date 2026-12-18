@@ -363,7 +363,7 @@ test('every list id maps onto one Sponsr source and one status filter', () => {
 });
 
 test('the bridge announces the history capability of the 0.5.0 protocol', () => {
-  assert.equal(VERSION, '0.5.2');
+  assert.equal(VERSION, '0.5.3');
   assert.deepEqual(CAPABILITIES, ['catalog', 'bundle', 'epub', 'images', 'history']);
 });
 

@@ -14,7 +14,7 @@ import release  # noqa: E402
 
 
 VERSION = "1.2.3"
-PLUGIN_FILES = ["manifest.json", "device.json", "plugin.js", "README.md"]
+PLUGIN_FILES = ["manifest.json", "device.json", "plugin.js", "README.md", "DETAILS.md", "LICENSE"]
 CAPABILITIES = ["catalog", "bundle", "epub", "images", "history"]
 NO_HISTORY = (503, json.dumps({"code": "HISTORY_UNAVAILABLE", "error": "История недоступна."}))
 WRANGLER_HEAD = 'name = "sponsr-reader"\nmain = "index.js"\ncompatibility_date = "2026-12-01"\n'
@@ -39,11 +39,16 @@ def root_readme(version):
         "# Sponsr\n\n"
         # Headings differ from the ids, so each id is found only through its <a> tag.
         '<a id="setup"></a>\n## Первая установка\n\n'
+        '<a id="key"></a>\n## Bridge key\n\n'
+        '<a id="key-recovery"></a>\n## Replace a lost key\n\n'
+        '<a id="sess"></a>\n## Sponsr session\n\n'
+        '<a id="deploy"></a>\n## Personal bridge\n\n'
         "[![Deploy](https://deploy.workers.cloudflare.com/button)]"
         f"(https://deploy.workers.cloudflare.com/?url={DEPLOY_BRANCH}{version}/worker)\n\n"
         f"Download `sponsr.crosspoint-plugin-{version}.zip`. Without workers.dev use [Pages](#pages).\n"
         "Bind the [history database](#база-для-истории).\n\n"
-        "### База для истории\n\n"
+        '<a id="d1"></a>\n### База для истории\n\n'
+        '<a id="manual-worker"></a>\n### Manual setup\n\n'
         '<a id="pages"></a>\n## Если workers.dev недоступен\n\n'
         f"Upload `sponsr-pages-{version}.zip`.\n\n"
         '<a id="update"></a>\n## Обновление\n\n'
@@ -95,8 +100,10 @@ def make_tree(root, version=VERSION, device_version=None, files=None, **manifest
     manifest.update(manifest_extra)
     (plugin / "manifest.json").write_text(json.dumps(manifest))
     (plugin / "device.json").write_text(json.dumps({"version": device_version or version}))
-    (plugin / "plugin.js").write_text("// plugin\n")
+    (plugin / "plugin.js").write_text(f"const PLUGIN_VERSION = '{version}';\n", encoding="utf-8")
     (plugin / "README.md").write_text(f"[Setup]({GUIDE}{version}#setup)\n")
+    (plugin / "DETAILS.md").write_text("## Setup\n\n## Настройка\n", encoding="utf-8")
+    (plugin / "LICENSE").write_text("license\n")
     # Runtime settings of the reader must never reach the archive.
     (plugin / "config.json").write_text('{"token":"test-secret"}')
     (root / "README.md").write_text(root_readme(version))
@@ -128,13 +135,34 @@ class ReleaseTests(unittest.TestCase):
         return release.build(root, out, bundler=fake_bundler, probe=fake_probe, **options)
 
     def test_plugin_zip_contains_only_manifest_files_inside_plugin_folder(self):
-        make_tree(self.tmp / "repo")
+        plugin = make_tree(self.tmp / "repo")
         result = self.build(self.tmp / "repo", self.tmp / "dist", tag="v1.2.3")
         self.assertEqual(result["plugin"].name, "sponsr.crosspoint-plugin-1.2.3.zip")
         with zipfile.ZipFile(result["plugin"]) as archive:
             self.assertEqual(archive.namelist(), ["sponsr/"] + ["sponsr/" + name for name in PLUGIN_FILES])
-            self.assertEqual(archive.read("sponsr/plugin.js"), b"// plugin\n")
+            self.assertEqual(archive.read("sponsr/plugin.js"), (plugin / "plugin.js").read_bytes())
+            manifest = json.loads(archive.read("sponsr/manifest.json"))
+            self.assertIn("DETAILS.md", manifest["files"])
+            self.assertEqual(archive.read("sponsr/DETAILS.md"), (plugin / "DETAILS.md").read_bytes())
             self.assertTrue(all(info.date_time == release.ZIP_DATE for info in archive.infolist()))
+
+    def test_release_requires_details_declared_in_manifest_and_usable_by_hub(self):
+        root = self.tmp / "not-declared"
+        make_tree(root, files=[name for name in PLUGIN_FILES if name != "DETAILS.md"])
+        with self.assertRaisesRegex(release.ReleaseError, "DETAILS.md"):
+            self.build(root, self.tmp / "dist")
+
+        root = self.tmp / "declared"
+        details = make_tree(root) / "DETAILS.md"
+        for case, data in [("missing", None), ("empty", b"\n "), ("invalid UTF-8", b"\xff"),
+                           ("over Hub's size limit", "я".encode() * (8 * 1024 + 1))]:
+            with self.subTest(case=case):
+                if data is None:
+                    details.unlink()
+                else:
+                    details.write_bytes(data)
+                with self.assertRaisesRegex(release.ReleaseError, "DETAILS.md"):
+                    self.build(root, self.tmp / "dist")
 
     def test_pages_zip_has_worker_at_root(self):
         make_tree(self.tmp / "repo")
@@ -180,25 +208,34 @@ class ReleaseTests(unittest.TestCase):
         with self.assertRaisesRegex(release.ReleaseError, "device.json"):
             release.check_plugin(self.tmp / "repo")
 
+    def test_build_rejects_stale_plugin_script_version(self):
+        root = self.tmp / "repo"
+        script = make_tree(root) / "plugin.js"
+        script.write_text("  const PLUGIN_VERSION = '1.2.2';\n", encoding="utf-8")
+        out = self.tmp / "dist"
+
+        with self.assertRaisesRegex(release.ReleaseError, r"PLUGIN_VERSION.*1\.2\.2.*manifest\.json.*1\.2\.3"):
+            self.build(root, out, tag=f"v{VERSION}")
+        self.assertFalse(out.exists())
+
     def test_manifest_rejects_unsafe_or_incomplete_file_lists(self):
+        base = ["manifest.json", "device.json", "DETAILS.md"]
         cases = [
-            ["manifest.json", "device.json", "../escape.js"],
-            ["manifest.json", "device.json", "/absolute.js"],
-            ["manifest.json", "device.json", ".env"],
-            ["manifest.json", "device.json", "sub/.hidden"],
-            ["manifest.json", "device.json", "config.json"],
-            ["manifest.json", "device.json", "events.jsonl"],
-            ["manifest.json", "device.json", "missing.js"],
-            ["manifest.json", "device.json", "a\\b.js"],
-            ["manifest.json", "device.json", "device.json"],
-            ["device.json", "plugin.js"],
-            ["manifest.json", "README.md"],
-            [],
+            (base + [path], "Недопустимый путь")
+            for path in ("../escape.js", "/absolute.js", ".env", "sub/.hidden", "a\\b.js")
+        ] + [
+            (base + ["config.json"], "настройки ридера"),
+            (base + ["events.jsonl"], "настройки ридера"),
+            (base + ["missing.js"], "отсутствует"),
+            (base + ["device.json"], "повторы"),
+            (["device.json", "plugin.js", "DETAILS.md"], "включать manifest.json"),
+            (["manifest.json", "README.md", "DETAILS.md"], "включать device.json"),
+            ([], "непустым списком"),
         ]
-        for index, files in enumerate(cases):
+        for index, (files, reason) in enumerate(cases):
             root = self.tmp / f"case{index}"
             make_tree(root, files=files)
-            with self.assertRaises(release.ReleaseError, msg=files):
+            with self.assertRaisesRegex(release.ReleaseError, reason, msg=files):
                 release.check_plugin(root)
 
     def test_manifest_limits_and_folder_name(self):
@@ -320,6 +357,10 @@ class ReleaseTests(unittest.TestCase):
         self.assertIn(guide + "#pages", setup)
         self.assertIn("/blob/v1.2.3/README.ru.md#setup", setup)
         self.assertIn("/blob/v1.2.3/README.ru.md#pages", setup)
+        self.assertIn("/blob/v1.2.3/README.ru.md#deploy", setup)
+        self.assertIn("Set up from scratch", setup)
+        self.assertIn("I already have a bridge", setup)
+        self.assertIn("Test and save", setup)
         self.assertIn("sponsr.crosspoint-plugin-1.2.3.zip", setup)
         self.assertIn("sponsr-pages-1.2.3.zip", setup)
         self.assertIn("sponsr-worker.js", setup)
@@ -327,7 +368,8 @@ class ReleaseTests(unittest.TestCase):
         self.assertIn("SPONSR_SESSION", setup)
         self.assertIn("Если привязки `DB` нет", setup)
         self.assertIn("Сохрани ключ в менеджере паролей", setup)
-        actions = ["Установи плагин", "Сгенерировать ключ", "Deploy to Cloudflare",
+        self.assertIn("У меня уже есть мост", setup)
+        actions = ["Установи плагин", "Настроить с нуля", "Сгенерировать ключ", "Deploy to Cloudflare",
                    "**Add binding** → **D1 database**", "Проверить и сохранить"]
         positions = [setup.index(action) for action in actions]
         self.assertEqual(positions, sorted(positions))
@@ -433,6 +475,8 @@ class ReleaseTests(unittest.TestCase):
             "Russian guide with stale Deploy": ("README.ru.md", readme.replace(button, GUIDE + VERSION + "/worker")),
             "missing Russian help anchor": ("README.ru.md", readme.replace('<a id="setup"></a>', "")),
             "missing help anchor": ("README.md", readme.replace('<a id="update"></a>\n', "")),
+            "missing wizard anchor": ("README.ru.md", readme.replace('<a id="sess"></a>\n', "")),
+            "missing key recovery": ("README.md", readme.replace('<a id="key-recovery"></a>\n', "")),
             "no deploy button": ("README.md", readme.replace(release.DEPLOY_URL, "https://example.invalid/?url=")),
             "deploy button from an old branch": ("README.md", readme.replace(button, DEPLOY_BRANCH + "1.2.2/worker")),
             "deploy button from a tag": ("README.md", readme.replace(button, GUIDE + VERSION + "/worker")),
@@ -454,6 +498,8 @@ class ReleaseTests(unittest.TestCase):
         for case, (name, text) in cases.items():
             root = self.tmp / case.replace(" ", "-")
             make_tree(root)
+            if name.endswith(".js"):
+                text = (root / name).read_text(encoding="utf-8") + text
             (root / name).write_text(text)
             with self.assertRaises(release.ReleaseError, msg=case):
                 release.check_docs(root, release.check_plugin(root))
@@ -463,6 +509,29 @@ class ReleaseTests(unittest.TestCase):
         (root / "README.md").unlink()
         with self.assertRaisesRegex(release.ReleaseError, "README.md"):
             self.build(root, self.tmp / "dist")
+
+    def test_wizard_guide_and_deploy_links_follow_the_release(self):
+        root = self.tmp / "wizard"
+        script = make_tree(root) / "plugin.js"
+        english = release.REPO_URL + f"/blob/v{VERSION}/README.md"
+        russian = release.REPO_URL + f"/blob/v{VERSION}/README.ru.md"
+        deploy = release.DEPLOY_URL + DEPLOY_BRANCH + VERSION + "/worker"
+        readme = root / "README.ru.md"
+        readme.write_text(readme.read_text(encoding="utf-8") + '\n<a id="russian-only"></a>\n', encoding="utf-8")
+        source = script.read_text(encoding="utf-8")
+
+        def write_links(*links):
+            script.write_text(source + f"const links = {json.dumps(links)};\n", encoding="utf-8")
+
+        plugin = release.check_plugin(root)
+        write_links(english + "#key", russian + "#russian-only", deploy)
+        release.check_docs(root, plugin)
+        for url in (english + "#russian-only", english + "#typo", russian.replace(f"v{VERSION}", "main") + "#key",
+                    deploy.replace(VERSION, "1.2.2"), deploy.replace("release-", "v"), deploy.removesuffix("/worker")):
+            with self.subTest(url=url):
+                write_links(url)
+                with self.assertRaises(release.ReleaseError):
+                    release.check_docs(root, plugin)
 
     def test_worker_name_comes_from_wrangler_config(self):
         make_tree(self.tmp / "repo")
@@ -558,6 +627,7 @@ class ReleaseTests(unittest.TestCase):
     def test_repository_metadata_passes_static_checks(self):
         plugin = release.check_plugin(release.ROOT)
         self.assertEqual(plugin["name"], "sponsr")
+        self.assertCountEqual(plugin["files"], PLUGIN_FILES)
         self.assertEqual(release.check_deploy_config(release.ROOT), ["BRIDGE_TOKEN", "SPONSR_SESSION"])
         self.assertEqual(release.worker_name(release.ROOT), "sponsr-reader")
         release.check_docs(release.ROOT, plugin)
