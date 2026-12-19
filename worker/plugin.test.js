@@ -218,6 +218,12 @@ function fill(h, address, token) {
   h.elements.token.value = token;
 }
 
+test('reader and Hub descriptions avoid arrow glyphs missing from CrossPoint 2.1.0', () => {
+  for (const copy of [device.description, manifest.description, read('DETAILS.md'), read('README.md')]) {
+    assert.doesNotMatch(copy, /[\u2190-\u21ff\ufffd]/u);
+  }
+});
+
 test('initial screens distinguish a new, configured, and incomplete setup', async () => {
   const fresh = await initialPage();
   assert.equal(fresh.elements.choices.hidden, false);

@@ -1,6 +1,6 @@
 {
   "title": "Sponsr",
-  "description": "File Transfer → open its address on your computer → Plugins → Sponsr.",
+  "description": "File Transfer > open its address on your computer > Plugins > Sponsr.",
   "version": "0.6.0",
   "config": {
     "file": "config.json"
