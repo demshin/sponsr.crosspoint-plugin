@@ -371,9 +371,12 @@ async function listPosts(url, context, env) {
     downloadLinkKey(env.BRIDGE_TOKEN),
   ]);
   // Hidden and out-of-project rows keep their slots without reserving copies in history.
-  const rows = listFrom(data).map(raw => readPost(raw, view.project))
-    .map(post => (post?.postId && post.projectId && !post.hidden
-      && (!view.project || post.projectId === view.project) ? post : null));
+  const rows = listFrom(data).map(raw => {
+    const post = readPost(raw, view.project);
+    if (!post?.postId || !post.projectId || post.hidden) return null;
+    if (view.project && post.projectId !== view.project) return null;
+    return post;
+  });
   const history = await pageHistory(db, rows.filter(Boolean));
   const expires = Math.floor(Date.now() / 1000) + LINK_LIFETIME_SECONDS;
   const posts = [];

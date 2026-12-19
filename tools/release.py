@@ -585,7 +585,8 @@ def release_notes(version, plugin_zip, pages_zip, capabilities, worker, bridge):
         "connecting your personal Cloudflare Worker and D1 database. Choose a catalog language and optionally "
         "a download folder, then select **Test and save**.",
         "",
-        f"For an existing installation, update your current Worker to {version} first, then update the plugin. "
+        f"Use the Worker and plugin from the same release ({version}). "
+        "Update your existing Worker first, then immediately update the plugin. Mixed versions are not supported. "
         "Keep your D1 binding, secrets, `config.json`, `events.jsonl` and books. "
         "You can keep the saved bridge key by leaving its field blank at the same address.",
         "",
@@ -598,7 +599,7 @@ def release_notes(version, plugin_zip, pages_zip, capabilities, worker, bridge):
         "Карточка Sponsr в Plugin Hub подсказывает, как открыть мастер настройки через **Передачу файлов**. "
         "Для настройки нужны браузер на компьютере, подписки Sponsr и аккаунт Cloudflare.",
         "",
-        f"Используй плагин {version} с мостом {version}. Смешанные версии не поддерживаются для постоянной работы. "
+        f"Используй плагин {version} с мостом {version}. Смешанные версии не поддерживаются. "
         f"Мост сообщает возможности {caps}.",
         "",
         "## Первая установка",

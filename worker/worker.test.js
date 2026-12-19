@@ -962,6 +962,9 @@ function historyFixture(t) {
     { id: 14, project_id: 8, title: 'Закрытый', available: false },
     { id: 15, project_id: 9, title: 'Другой проект' },
   ];
+  const [first, second, fresh, closed, other] = feedPosts;
+  // Start the project list with hidden slots, followed by the posts used for history events.
+  const projectPosts = [closed, other, first, second, fresh];
   const calls = mockSponsr(t, {
     refresh: () => tokenReply('history-access'),
     api(url) {
@@ -975,7 +978,9 @@ function historyFixture(t) {
       assert.equal(url.pathname, '/api/v2/content/posts/');
       assert.equal(url.searchParams.get('project_id'), '8');
       // Include a mismatched project to exercise the bridge's own filter.
-      return Response.json({ list: feedPosts });
+      const page = Number(url.searchParams.get('page'));
+      const limit = Number(url.searchParams.get('limit'));
+      return Response.json({ list: projectPosts.slice((page - 1) * limit, page * limit) });
     },
   });
   return calls;
@@ -987,9 +992,9 @@ test('all catalog views show consistent history marks in both languages', async 
   const env = { DB: createTestDB(), BRIDGE_TOKEN: 'history-bridge-key-0123456789abcdef',
     SPONSR_SESSION: 'history-session' };
   historyFixture(t);
-  const list = async (id, language = 'ru') => {
+  const list = async (id, language = 'ru', page = 1, limit = 10) => {
     const response = await worker.fetch(new Request(
-      `https://reader.example/posts?project=${id}&page=1&limit=10&layout=project`,
+      `https://reader.example/posts?project=${id}&page=${page}&limit=${limit}&layout=project`,
       { headers: { Authorization: 'Bearer ' + env.BRIDGE_TOKEN, 'X-Sponsr-Language': language } },
     ), env);
     assert.equal(response.status, 200);
@@ -1000,7 +1005,7 @@ test('all catalog views show consistent history marks in both languages', async 
   assert.deepEqual(shown(await list('new')), ['8-11', '8-12', '8-13', null, '9-15']);
   assert.deepEqual(await list('downloaded'), [{}, {}, {}, {}, {}]);
   assert.deepEqual(await list('read'), [{}, {}, {}, {}, {}]);
-  assert.deepEqual(shown(await list('8')), ['8-11', '8-12', '8-13', null, null]);
+  assert.deepEqual(shown(await list('8')), [null, null, '8-11', '8-12', '8-13']);
   const [first, second] = await list('all');
   assert.deepEqual(first.files, withMeta('2026-12-16 Первый [11-1].epub'));
   assert.deepEqual(second.files, withMeta('2026-12-15 Второй [12-1].epub'));
@@ -1029,7 +1034,7 @@ test('all catalog views show consistent history marks in both languages', async 
     files: withMeta('Другой проект [15-1].epub') };
   for (const language of ['ru', 'en']) {
     for (const [id, expected] of [
-      ['8', [downloaded, read, fresh, {}, {}]],
+      ['8', [{}, {}, downloaded, read, fresh]],
       ['all', [downloaded, read, fresh, {}, other]],
       ['new', [{}, {}, fresh, {}, other]],
       ['downloaded', [downloaded, {}, {}, {}, {}]],
@@ -1038,6 +1043,9 @@ test('all catalog views show consistent history marks in both languages', async 
       const rows = await list(id, language);
       assert.deepEqual(rows.map(({ base, ...row }) => row), expected, language + ' ' + id);
     }
+    assert.deepEqual(await list('8', language, 1, 2), [{}, {}]);
+    const secondPage = await list('8', language, 2, 2);
+    assert.deepEqual(secondPage.map(({ base, ...row }) => row), [downloaded, read], language + ' project page 2');
   }
 });
 

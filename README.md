@@ -287,17 +287,16 @@ Reopen the catalog after the reader syncs to see the latest marks.
 <a id="update"></a>
 ## Updates
 
-Use the plugin and bridge from the same [release](https://github.com/demshin/sponsr.crosspoint-plugin/releases).
-Worker 0.6.0 supplies the compact marks and shows every available post in
-each project, including for plugin 0.5.3. Update the Worker to get the new catalog.
-Back up your Worker code and the plugin folder first. The English catalog
-requires Worker 0.5.1 or later. An older bridge continues to return Russian labels.
+Update the Worker and plugin together from the same
+[release](https://github.com/demshin/sponsr.crosspoint-plugin/releases). Mixed versions are not supported.
+The [0.6.0 catalog](docs/plan-0.6.0.md) adds compact marks and shows every
+available post in each project. Back up your Worker code and the plugin folder first.
 
 1. Open **your existing Worker** and check its [D1 binding](#d1). If the
    binding is missing, reconnect the database that holds your history.
    Create a database only if the bridge has never had one.
 2. Update the bridge in your browser or terminal as described below.
-3. Update the plugin through Plugin Hub. For a manual update, copy the six files
+3. Immediately update the plugin through Plugin Hub. For a manual update, copy the six files
    from the ZIP, including `DETAILS.md`, into the existing
    `/.crosspoint/plugins/sponsr/` folder. Keep `config.json` (address, key,
    language and download folder), `events.jsonl` (pending updates), and your
@@ -395,7 +394,7 @@ choose **Rollback**. Restore the matching plugin version. Keep the current
 | Missing subscriptions | Check your Sponsr account and **All posts**. Some posts require a higher subscription tier. |
 | Status hasn’t changed | Put the reader to sleep near a saved Wi-Fi network, then reopen the list. If updates are still pending, enter and exit **File Transfer → Join a Network**. Other plugins can delay delivery. |
 | Missing `.epub.meta.json` | Without this companion file the reader cannot queue updates. Check free space, reopen the list and download the post again. Keep both files together. |
-| Catalog still in Russian | Check that the Worker runs 0.5.1 or later, select **English**, then **Test and save** and reopen Sponsr on the reader. |
+| Catalog still in Russian | Check that the Worker and plugin are from the same release, select **English**, then **Test and save** and reopen Sponsr on the reader. |
 
 ## Frequently asked questions
 

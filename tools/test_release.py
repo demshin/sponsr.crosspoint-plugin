@@ -391,7 +391,9 @@ class ReleaseTests(unittest.TestCase):
         notes = release.release_notes(VERSION, "sponsr.crosspoint-plugin-1.2.3.zip", "pages.zip",
                                       CAPABILITIES, "sponsr-crosspoint",
                                       {"previous": "v1.2.2", "pages_changed": True})
-        self.assertIn("Смешанные версии не поддерживаются", notes)
+        english, russian = notes.split("\n## Русский\n")
+        self.assertIn("Mixed versions are not supported.", english)
+        self.assertIn("Смешанные версии не поддерживаются.", russian)
         _, notes = notes.split("\n## Обновление\n")
         self.assertIn("из предыдущего выпуска", notes)
         self.assertIn("Обнови мост и плагин до 1.2.3 вместе", notes)
