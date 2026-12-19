@@ -378,6 +378,15 @@ class ReleaseTests(unittest.TestCase):
         self.assertIn("тестовой сборкой", update)
         self.assertIn("Обнови мост и плагин до 1.2.3 вместе", update)
 
+    def test_release_notes_explain_catalog_marks_and_repeat_downloads(self):
+        notes = release.release_notes(VERSION, "plugin.zip", "pages.zip", CAPABILITIES, "sponsr-crosspoint",
+                                      {"previous": "v1.2.2", "pages_changed": False})
+        english, russian = notes.split("\n## Русский\n")
+        for label in ("`+` means downloaded", "`x` means finished", "New posts have no mark", "downloads another copy"):
+            self.assertIn(label, english)
+        for label in ("`+` — скачано", "`x` — дочитано", "У новых постов нет метки", "скачает ещё одну копию"):
+            self.assertIn(label, russian)
+
     def test_release_notes_require_paired_update_with_d1(self):
         notes = release.release_notes(VERSION, "sponsr.crosspoint-plugin-1.2.3.zip", "pages.zip",
                                       CAPABILITIES, "sponsr-crosspoint",

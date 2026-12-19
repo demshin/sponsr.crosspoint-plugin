@@ -11,6 +11,10 @@ Setup requires a computer browser, Sponsr subscriptions, and your own Cloudflare
 
 If Sponsr on the reader says “Not signed in”, go back and open File Transfer.
 
+Each project shows all its available posts. `+` means downloaded and `x` means
+finished. Reopen the catalog after sync to refresh the marks. Selecting a post
+again downloads another copy.
+
 ## Русский
 
 Читай посты из своих подписок Sponsr в EPUB. Личный Cloudflare Worker получает посты, а его база D1 хранит историю чтения.
@@ -23,3 +27,7 @@ If Sponsr on the reader says “Not signed in”, go back and open File Transfer
 - Выбери **Настроить с нуля** или **У меня уже есть мост**. Следуй подсказкам мастера и нажми **Проверить и сохранить**.
 
 Если Sponsr на ридере сообщает «Вход не выполнен», вернись назад и открой «Передачу файлов».
+
+В каждом проекте видны все его доступные посты.
+`+` означает «скачано», `x` — «дочитано». Открой каталог после синхронизации,
+чтобы увидеть свежие отметки. Повторный выбор поста скачивает ещё одну копию.

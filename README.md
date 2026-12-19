@@ -42,8 +42,8 @@ session stays in a Worker secret. The reader uses a separate bridge key.
 
 1. Enable **Settings → Connectivity → Plugins** on the reader.
 2. Install **Plugin Hub → Community Plugins → Sponsr**. For manual installation,
-   download `sponsr.crosspoint-plugin-0.5.3.zip` from
-   [release 0.5.3](https://github.com/demshin/sponsr.crosspoint-plugin/releases/tag/v0.5.3)
+   download `sponsr.crosspoint-plugin-0.6.0.zip` from
+   [release 0.6.0](https://github.com/demshin/sponsr.crosspoint-plugin/releases/tag/v0.6.0)
    and extract it into `/.crosspoint/plugins/` on the SD card.
    Check that `/.crosspoint/plugins/sponsr/manifest.json` exists.
    Before a release you can [build the ZIP locally](#dev).
@@ -101,9 +101,9 @@ and screenshots.
 **Already have a bridge?** Follow the [update instructions](#update) to keep
 your address and history. Use the button below only for a new installation.
 
-[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/demshin/sponsr.crosspoint-plugin/tree/release-0.5.3/worker)
+[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/demshin/sponsr.crosspoint-plugin/tree/release-0.6.0/worker)
 
-The button uses the `release-0.5.3` branch. If the form won’t open, use the
+The button uses the `release-0.6.0` branch. If the form won’t open, use the
 [manual installation instructions](#manual-worker).
 
 1. Open the button in a new tab. Sign in to Cloudflare, connect GitHub or
@@ -152,8 +152,8 @@ Use a separate bridge and database for each Sponsr account.
 <summary><b>Manual installation without GitHub or GitLab</b></summary>
 
 1. Download `sponsr-worker.js` and `SHA256SUMS` from the same
-   [release](https://github.com/demshin/sponsr.crosspoint-plugin/releases/tag/v0.5.3).
-   Before publication use the files in `dist/preview-053/` from a
+   [release](https://github.com/demshin/sponsr.crosspoint-plugin/releases/tag/v0.6.0).
+   Before publication use the files in `dist/preview-060/` from a
    [local build](#dev). Compare the Worker’s SHA-256 with the entry in `SHA256SUMS`.
 2. In Cloudflare, open **Workers & Pages → Create application → Start with Hello World**.
    Choose an unused name and select **Deploy**.
@@ -213,8 +213,8 @@ file names, reading positions or history.
 Cloudflare Pages provides a second address for the same bridge. Deploy the
 Worker first.
 
-1. Get `sponsr-pages-0.5.3.zip` from the same release or from
-   `dist/preview-053/` after a [local build](#dev). The ZIP contains
+1. Get `sponsr-pages-0.6.0.zip` from the same release or from
+   `dist/preview-060/` after a [local build](#dev). The ZIP contains
    `_worker.js` at the root.
 2. Go to **Workers & Pages → Create application → Pages → Upload assets**.
    Create a project with a unique name, upload the ZIP and deploy.
@@ -232,14 +232,16 @@ and enter the Pages address in the wizard.
 <a id="use"></a>
 ## Reading
 
-| List | What you’ll find |
-| --- | --- |
-| **New** and individual projects | Posts with no download or reading mark |
-| **All posts** | Every available post, with its status |
-| **Downloaded** | Posts you’ve downloaded but haven’t finished |
-| **Read** | Posts you closed on the last page |
+| List | What you’ll find | Mark |
+| --- | --- | --- |
+| **New** | Posts with no download or reading mark | None |
+| **All posts** | Every available post across your subscriptions | `+` downloaded, `x` finished, blank for new |
+| Individual project | Every available post in that project | Same as **All posts** |
+| **Downloaded** | Posts you’ve downloaded and have yet to finish | `+` |
+| **Read** | Posts you’ve finished on the reader | `x` |
 
-The second line shows the UTC date and project name. By default, each project has a folder
+The mark comes before the UTC date and project name on the second line.
+By default, each project has a folder
 such as `/sponsr/marahovsky/`. In `2026-12-16 Итоги дня [456-1].epub`,
 `456` identifies the post and `1` identifies this copy.
 
@@ -253,15 +255,16 @@ or a project. Use `/` for project folders at the root of the card. Clear
 the field and save to restore `/sponsr`. Existing books and reading history
 stay in place. The connection test does not check SD card permissions.
 
-**Selecting a post always downloads it.** To continue reading, open the
-saved EPUB in **Browse Files**. To start over, download the article again
-from **Read**. The new copy, for example `[456-2]`, appears in **Downloaded**.
-The old EPUB and its bookmarks stay where they are.
+**Selecting a post starts a download, even if you’ve already finished it.**
+To continue reading, open the saved EPUB in **Browse Files**. To download another
+copy, reopen the catalog and select the post. A new download of a finished post,
+for example `[456-2]`, changes `x` back to `+` after sync. The old EPUB and its
+bookmarks stay where they are.
 
 When the reader goes to sleep, it tries to sync even if the article is still
 open. This works without **Sync On Sleep**. The reader may reconnect to a
 saved Wi-Fi network, which can delay sleep and use extra battery power.
-The lists reflect updates after the reader sends them.
+Reopen the catalog after the reader syncs to see the latest marks.
 
 <details>
 <summary><b>Sync, catalog and image limits</b></summary>
@@ -270,7 +273,7 @@ The lists reflect updates after the reader sends them.
   Wi-Fi is unavailable or other plugins fill the queue, reopen the catalog
   after reconnecting. Long offline periods can cause missed updates.
 - Reading on the Sponsr website does not affect the reader’s history.
-  Moving a finished EPUB to Read keeps its status.
+  Moving an EPUB to Read or deleting it keeps its status.
 - History starts with version 0.5.0. Older downloads are not imported.
 - The catalog holds four built-in lists and up to 60 projects. Long titles
   can reduce that number. Find posts from other projects under **All posts**.
@@ -285,6 +288,8 @@ The lists reflect updates after the reader sends them.
 ## Updates
 
 Use the plugin and bridge from the same [release](https://github.com/demshin/sponsr.crosspoint-plugin/releases).
+Worker 0.6.0 supplies the compact marks and shows every available post in
+each project, including for plugin 0.5.3. Update the Worker to get the new catalog.
 Back up your Worker code and the plugin folder first. The English catalog
 requires Worker 0.5.1 or later. An older bridge continues to return Russian labels.
 
@@ -439,12 +444,11 @@ in Russian. Run the following from the repository root with Node.js 24 and Pytho
 npm --prefix worker ci
 npm --prefix worker test
 python3 -B -m unittest discover -s tools -p 'test_*.py'
-python3 -B tools/release.py check --tag v0.5.3
-python3 -B tools/release.py build --tag v0.5.3 --out dist/preview-053
+python3 -B tools/release.py check --tag v0.6.0
+python3 -B tools/release.py build --tag v0.6.0 --out dist/preview-060
 ```
 
 The local build writes the plugin ZIP, Worker module, Pages ZIP,
-`SHA256SUMS` and release notes to `dist/preview-053/`. It publishes nothing.
-See the [0.5.3 checklist](docs/plan-0.5.3.md) for first-run and upgrade checks.
+`SHA256SUMS` and release notes to `dist/preview-060/`. It publishes nothing.
 
 [MIT license](LICENSE).

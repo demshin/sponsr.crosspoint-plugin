@@ -330,13 +330,13 @@ function positive(value, fallback, maximum) {
   return number;
 }
 
-async function catalogEntry(post, state, marks, projects, origin, expires, key, language) {
+async function catalogEntry(post, state, projects, origin, expires, key, language) {
   const known = projects.get(post.projectId);
   const name = epubFilename(post.postId, state.copy, post.title, post.date);
   return {
     id: post.projectId + '-' + post.postId,
     title: catalogTitle(post.title, language),
-    author: catalogAuthor(post.date, label(post.projectTitle || known?.title, ''), marks ? state.status : '', language),
+    author: catalogAuthor(post.date, label(post.projectTitle || known?.title, ''), state.status),
     // A subscribed project always uses its /lists folder, even the "project-N" fallback,
     // so the feed and the project list never put one post into two folders.
     folder: known ? known.folder : projectFolder(post.projectId, post.projectUrl),
@@ -370,9 +370,10 @@ async function listPosts(url, context, env) {
     subscriptionProjects(context),
     downloadLinkKey(env.BRIDGE_TOKEN),
   ]);
-  // Hidden posts never reach history, so listing a closed post reserves nothing.
+  // Hidden and out-of-project rows keep their slots without reserving copies in history.
   const rows = listFrom(data).map(raw => readPost(raw, view.project))
-    .map(post => (post?.postId && post.projectId && !post.hidden ? post : null));
+    .map(post => (post?.postId && post.projectId && !post.hidden
+      && (!view.project || post.projectId === view.project) ? post : null));
   const history = await pageHistory(db, rows.filter(Boolean));
   const expires = Math.floor(Date.now() / 1000) + LINK_LIFETIME_SECONDS;
   const posts = [];
@@ -381,7 +382,7 @@ async function listPosts(url, context, env) {
     // A filtered row keeps its slot: CrossPoint counts rows without a title toward the page,
     // so it still sees a full page and asks for the next one.
     posts.push(state && view.statuses.includes(state.status)
-      ? await catalogEntry(post, state, view.marks, projects, url.origin, expires, key, context.language)
+      ? await catalogEntry(post, state, projects, url.origin, expires, key, context.language)
       : {});
   }
   return json({ posts });

@@ -76,12 +76,20 @@ test('the catalog row and the file name use the same UTC day', () => {
   assert.equal(catalogAuthor(null, ''), '');
 });
 
-test('the second catalog line carries a readable history mark only when asked', () => {
+test('the second catalog line starts with a compact mark for downloaded and read posts', () => {
   const date = normalizeDate('2026-12-16T12:00:00Z');
-  assert.equal(catalogAuthor(date, 'СНМИ', 'new'), '16.12 · СНМИ');
-  assert.equal(catalogAuthor(date, 'СНМИ', 'downloaded'), '16.12 · СНМИ · скачано');
-  assert.equal(catalogAuthor(date, 'СНМИ', 'read'), '16.12 · СНМИ · прочитано');
-  assert.equal(catalogAuthor(null, '', 'read'), 'прочитано');
+  for (const [status, expected] of [
+    ['new', ['16.12 · СНМИ', 'СНМИ', '16.12', '']],
+    ['downloaded', ['+ 16.12 · СНМИ', '+ СНМИ', '+ 16.12', '+']],
+    ['read', ['x 16.12 · СНМИ', 'x СНМИ', 'x 16.12', 'x']],
+  ]) {
+    assert.deepEqual([
+      catalogAuthor(date, 'СНМИ', status),
+      catalogAuthor(null, 'СНМИ', status),
+      catalogAuthor(date, '', status),
+      catalogAuthor(null, '', status),
+    ], expected, status);
+  }
 });
 
 test('file names follow the catalog rules', () => {
@@ -351,19 +359,18 @@ test('the subscription index keeps all service lists within the count and byte l
 });
 
 test('every list id maps onto one Sponsr source and one status filter', () => {
-  assert.deepEqual(catalogView('new'), { project: '', statuses: ['new'], marks: false });
-  assert.deepEqual(catalogView('all'), { project: '', statuses: ['new', 'downloaded', 'read'], marks: true });
-  assert.deepEqual(catalogView('downloaded'), { project: '', statuses: ['downloaded'], marks: false });
-  assert.deepEqual(catalogView('read'), { project: '', statuses: ['read'], marks: false });
-  // A project list shows only its new posts.
-  assert.deepEqual(catalogView('8'), { project: '8', statuses: ['new'], marks: false });
+  assert.deepEqual(catalogView('8'), { project: '8', statuses: ['new', 'downloaded', 'read'] });
+  assert.deepEqual(catalogView('new'), { project: '', statuses: ['new'] });
+  assert.deepEqual(catalogView('all'), { project: '', statuses: ['new', 'downloaded', 'read'] });
+  assert.deepEqual(catalogView('downloaded'), { project: '', statuses: ['downloaded'] });
+  assert.deepEqual(catalogView('read'), { project: '', statuses: ['read'] });
   for (const value of ['', null, undefined, 'abc', '0', '08', '-1', 'NEW', 'all ', '1234567890123456']) {
     assert.equal(catalogView(value), null, String(value));
   }
 });
 
-test('the bridge announces the history capability of the 0.5.0 protocol', () => {
-  assert.equal(VERSION, '0.5.3');
+test('the bridge announces version 0.6.0 with the existing history capability', () => {
+  assert.equal(VERSION, '0.6.0');
   assert.deepEqual(CAPABILITIES, ['catalog', 'bundle', 'epub', 'images', 'history']);
 });
 

@@ -575,6 +575,11 @@ def release_notes(version, plugin_zip, pages_zip, capabilities, worker, bridge):
         "",
         f"[English setup]({guide}#setup) · [Pages]({guide}#pages) · [Update]({guide}#update) · [Русский]({russian}#setup)",
         "",
+        "Each project lists all its available posts. At the start of the second line, "
+        "`+` means downloaded and `x` means finished. "
+        "New posts have no mark. Selecting a marked post downloads another copy. "
+        "To continue reading, open the existing EPUB in **Browse Files**.",
+        "",
         "Set up Sponsr from the reader’s **File Transfer** page on your computer. Open **Plugins → Sponsr** "
         "and choose **Set up from scratch** or **I already have a bridge**. The wizard guides you through "
         "connecting your personal Cloudflare Worker and D1 database. Choose a catalog language and optionally "
@@ -586,10 +591,14 @@ def release_notes(version, plugin_zip, pages_zip, capabilities, worker, bridge):
         "",
         "## Русский",
         "",
+        "В каждом проекте видны все его доступные посты. В начале второй строки `+` — скачано, "
+        "`x` — дочитано. У новых постов нет метки. Если выбрать пост с меткой, ридер скачает ещё одну копию. "
+        "Чтобы продолжить чтение, открой сохранённый EPUB через **Browse Files**.",
+        "",
         "Карточка Sponsr в Plugin Hub подсказывает, как открыть мастер настройки через **Передачу файлов**. "
         "Для настройки нужны браузер на компьютере, подписки Sponsr и аккаунт Cloudflare.",
         "",
-        f"Используй плагин {version} с мостом {version}. Смешанные версии не поддерживаются. "
+        f"Используй плагин {version} с мостом {version}. Смешанные версии не поддерживаются для постоянной работы. "
         f"Мост сообщает возможности {caps}.",
         "",
         "## Первая установка",

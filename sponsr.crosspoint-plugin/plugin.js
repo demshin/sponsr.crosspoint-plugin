@@ -1,7 +1,7 @@
 // Settings card for the CrossPoint web interface. Everything lives inside the
 // callback: plugin scripts share one page, so top-level names could collide.
 CrossPoint.registerPlugin(async (container, api) => {
-  const PLUGIN_VERSION = '0.5.3';
+  const PLUGIN_VERSION = '0.6.0';
   const SERVICE_ID = 'sponsr-crosspoint';
   const HELP_REFS = {
     setup: 'helpSetup', update: 'helpUpdate', pages: 'helpPages', deploy: 'helpDeploy', sess: 'helpSess', d1: 'helpD1',

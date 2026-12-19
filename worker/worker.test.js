@@ -318,7 +318,7 @@ test('the service root reports version and capabilities without a key, configura
     assert.equal(response.headers.get('Cache-Control'), 'no-store');
     assert.deepEqual(await response.json(), {
       service: 'sponsr-crosspoint',
-      version: '0.5.3',
+      version: '0.6.0',
       capabilities: ['catalog', 'bundle', 'epub', 'images', 'history'],
     });
     // Uptime checks use HEAD: same status, no body.
@@ -821,6 +821,8 @@ test('fully hidden pages keep their slots so the reader can page past them', asy
       if (url.pathname.endsWith('/projects/subscribed')) return subscriptions();
       assert.equal(url.pathname, '/api/v2/content/posts/');
       assert.equal(url.searchParams.get('project_id'), '9');
+      assert.equal(url.searchParams.get('orderBy'), 'date');
+      assert.equal(url.searchParams.get('orderByType'), 'desc');
       const page = Number(url.searchParams.get('page'));
       const limit = Number(url.searchParams.get('limit'));
       pages.push([page, limit]);
@@ -833,7 +835,7 @@ test('fully hidden pages keep their slots so the reader can page past them', asy
       return Response.json({ list: [
         { id: 9, project_id: 9, title: 'Доступный', date: '2026-12-16T10:00:00Z' },
         { id: 10, project_id: 9, title: 'Закрыто', available: false },
-        { id: 11, project_id: 9, title: 'Ещё доступный' },
+        { id: 11, title: 'Ещё доступный' },
       ] });
     },
   });
@@ -955,9 +957,10 @@ test('one post gets one folder and one file name from the feed and from its proj
 function historyFixture(t) {
   const feedPosts = [
     { id: 11, project_id: 8, title: 'Первый', date: '2026-12-16T10:00:00Z' },
-    { id: 12, project_id: 9, title: 'Второй', date: '2026-12-15T10:00:00Z' },
+    { id: 12, project_id: 8, title: 'Второй', date: '2026-12-15T10:00:00Z' },
     { id: 13, project_id: 8, title: 'Третий', date: '2026-12-14T10:00:00Z' },
     { id: 14, project_id: 8, title: 'Закрытый', available: false },
+    { id: 15, project_id: 9, title: 'Другой проект' },
   ];
   const calls = mockSponsr(t, {
     refresh: () => tokenReply('history-access'),
@@ -970,8 +973,9 @@ function historyFixture(t) {
         return Response.json({ list: [{ ...post, text: { text: '<p>Текст статьи</p>' } }] });
       }
       assert.equal(url.pathname, '/api/v2/content/posts/');
-      const project = url.searchParams.get('project_id');
-      return Response.json({ list: feedPosts.filter(post => String(post.project_id) === project) });
+      assert.equal(url.searchParams.get('project_id'), '8');
+      // Include a mismatched project to exercise the bridge's own filter.
+      return Response.json({ list: feedPosts });
     },
   });
   return calls;
@@ -979,18 +983,24 @@ function historyFixture(t) {
 
 const shown = (posts) => posts.map(post => post.id ?? null);
 
-test('history from reader events moves posts between the lists and marks them in the whole feed', async (t) => {
+test('all catalog views show consistent history marks in both languages', async (t) => {
   const env = { DB: createTestDB(), BRIDGE_TOKEN: 'history-bridge-key-0123456789abcdef',
     SPONSR_SESSION: 'history-session' };
   historyFixture(t);
-  const list = async (id) => (await (await send(env, `/posts?project=${id}&page=1&limit=10&layout=project`)).json())
-    .posts;
+  const list = async (id, language = 'ru') => {
+    const response = await worker.fetch(new Request(
+      `https://reader.example/posts?project=${id}&page=1&limit=10&layout=project`,
+      { headers: { Authorization: 'Bearer ' + env.BRIDGE_TOKEN, 'X-Sponsr-Language': language } },
+    ), env);
+    assert.equal(response.status, 200);
+    return (await response.json()).posts;
+  };
 
   // Without history every available post is new; the closed one keeps its empty slot everywhere.
-  assert.deepEqual(shown(await list('new')), ['8-11', '9-12', '8-13', null]);
-  assert.deepEqual(shown(await list('downloaded')), [null, null, null, null]);
-  assert.deepEqual(shown(await list('read')), [null, null, null, null]);
-  assert.deepEqual(shown(await list('8')), ['8-11', '8-13', null]);
+  assert.deepEqual(shown(await list('new')), ['8-11', '8-12', '8-13', null, '9-15']);
+  assert.deepEqual(await list('downloaded'), [{}, {}, {}, {}, {}]);
+  assert.deepEqual(await list('read'), [{}, {}, {}, {}, {}]);
+  assert.deepEqual(shown(await list('8')), ['8-11', '8-12', '8-13', null, null]);
   const [first, second] = await list('all');
   assert.deepEqual(first.files, withMeta('2026-12-16 Первый [11-1].epub'));
   assert.deepEqual(second.files, withMeta('2026-12-15 Второй [12-1].epub'));
@@ -1002,41 +1012,33 @@ test('history from reader events moves posts between the lists and marks them in
   // The reader confirms both downloads; the bridge needs neither SESS nor the meta template expanded.
   const noSession = { DB: env.DB, BRIDGE_TOKEN: env.BRIDGE_TOKEN };
   const saved11 = '/sponsr/marahovsky/' + first.files[0];
-  const saved12 = '/sponsr/snmi/' + second.files[0];
+  const saved12 = '/sponsr/marahovsky/' + second.files[0];
   assert.equal((await postEvent(noSession, { id: 'd-11', path: saved11, meta: '8-11-1' })).status, 204);
   assert.equal((await postEvent(noSession, { id: 'd-12', path: saved12 })).status, 204);
   // The second one is read to the end after CrossPoint moved it into Read.
   assert.equal((await postEvent(noSession, { id: 'x-12', kind: 'exit', path: '/read/' + second.files[0] }))
     .status, 204);
 
-  assert.deepEqual(shown(await list('new')), [null, null, '8-13', null]);
-  assert.deepEqual(shown(await list('downloaded')), ['8-11', null, null, null]);
-  assert.deepEqual(shown(await list('read')), [null, '9-12', null, null]);
-  assert.deepEqual(shown(await list('8')), [null, '8-13', null]);
-  assert.deepEqual(shown(await list('9')), [null]);
-  const all = await list('all');
-  assert.deepEqual(all.map(post => post.author), [
-    '16.12 · Аналитика · скачано', '15.12 · Второй проект · прочитано', '14.12 · Аналитика', undefined,
-  ]);
-  const english = await worker.fetch(new Request('https://reader.example/posts?project=all&page=1&limit=10&layout=project', {
-    headers: { Authorization: 'Bearer ' + env.BRIDGE_TOKEN, 'X-Sponsr-Language': 'en' },
-  }), env);
-  const translated = (await english.json()).posts;
-  assert.deepEqual(translated.map(p => p.author), [
-    '16.12 · Аналитика · downloaded', '15.12 · Второй проект · read', '14.12 · Аналитика', undefined,
-  ]);
-  const identity = ({ id, title, folder, files }) => ({ id, title, folder, files });
-  assert.deepEqual(translated.map(identity), all.map(identity));
-  // The mark lives in the second line only, never in the title or the file name.
-  assert.equal(all[0].title, 'Первый');
-  // A new download always uses a fresh name, even before the first copy is finished.
-  assert.deepEqual(all[0].files, withMeta('2026-12-16 Первый [11-2].epub'));
-  assert.deepEqual(all[1].files, withMeta('2026-12-15 Второй [12-2].epub'));
-  // The status lists need no mark: the list itself is the status.
-  const readRow = (await list('read'))[1];
-  assert.equal(readRow.author, '15.12 · Второй проект');
-  assert.deepEqual(readRow.files, all[1].files);
-  assert.deepEqual((await list('downloaded'))[0].files, all[0].files);
+  const downloaded = { id: '8-11', author: '+ 16.12 · Аналитика', title: 'Первый', folder: 'marahovsky',
+    files: withMeta('2026-12-16 Первый [11-2].epub') };
+  const read = { id: '8-12', author: 'x 15.12 · Аналитика', title: 'Второй', folder: 'marahovsky',
+    files: withMeta('2026-12-15 Второй [12-2].epub') };
+  const fresh = { id: '8-13', author: '14.12 · Аналитика', title: 'Третий', folder: 'marahovsky',
+    files: withMeta('2026-12-14 Третий [13-1].epub') };
+  const other = { id: '9-15', author: 'Второй проект', title: 'Другой проект', folder: 'snmi',
+    files: withMeta('Другой проект [15-1].epub') };
+  for (const language of ['ru', 'en']) {
+    for (const [id, expected] of [
+      ['8', [downloaded, read, fresh, {}, {}]],
+      ['all', [downloaded, read, fresh, {}, other]],
+      ['new', [{}, {}, fresh, {}, other]],
+      ['downloaded', [downloaded, {}, {}, {}, {}]],
+      ['read', [{}, read, {}, {}, {}]],
+    ]) {
+      const rows = await list(id, language);
+      assert.deepEqual(rows.map(({ base, ...row }) => row), expected, language + ' ' + id);
+    }
+  }
 });
 
 test('the reader can fetch the sidecar of a listed copy through its signed link', async (t) => {

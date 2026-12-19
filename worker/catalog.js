@@ -1,7 +1,7 @@
 // Pure catalog helpers: no network access and no secrets, so every rule here is unit-testable.
 
 export const SERVICE = 'sponsr-crosspoint';
-export const VERSION = '0.5.3';
+export const VERSION = '0.6.0';
 export const CAPABILITIES = ['catalog', 'bundle', 'epub', 'images', 'history'];
 
 export const CATALOG_MAX_LISTS = 64;
@@ -17,8 +17,6 @@ const TEXT = {
     ALL_POSTS: 'All posts',
     DOWNLOADED_POSTS: 'Downloaded',
     READ_POSTS: 'Read',
-    MARK_DOWNLOADED: 'downloaded',
-    MARK_READ: 'read',
     PROJECT: 'Project {id}',
     UNTITLED: 'Untitled',
     METHOD_NOT_ALLOWED: 'This request method is not supported here.',
@@ -49,8 +47,6 @@ const TEXT = {
     ALL_POSTS: 'Вся лента',
     DOWNLOADED_POSTS: 'Скачанные',
     READ_POSTS: 'Прочитанные',
-    MARK_DOWNLOADED: 'скачано',
-    MARK_READ: 'прочитано',
     PROJECT: 'Проект {id}',
     UNTITLED: 'Без заголовка',
     METHOD_NOT_ALLOWED: 'Этот адрес моста не принимает такой запрос.',
@@ -249,31 +245,30 @@ export function utcDay(date) {
   return date.getUTCFullYear() + '-' + pad(date.getUTCMonth() + 1) + '-' + pad(date.getUTCDate());
 }
 
-const MARKS = { downloaded: 'MARK_DOWNLOADED', read: 'MARK_READ' };
+const MARKS = { downloaded: '+', read: 'x' };
 
 // The catalog row uses the same UTC day as the file name, so both always agree.
-// The history mark is plain words: the X4 Pro fonts may lack symbol glyphs.
-export function catalogAuthor(date, projectTitle, status = '', language = 'ru') {
+// Use marks that the X4 Pro fonts support and keep them visible before long project names.
+export function catalogAuthor(date, projectTitle, status = '') {
   const parts = [];
   if (date) parts.push(pad(date.getUTCDate()) + '.' + pad(date.getUTCMonth() + 1));
   if (projectTitle) parts.push(projectTitle);
-  if (MARKS[status]) parts.push(text(MARKS[status], {}, language));
-  return parts.join(' · ');
+  const mark = Object.hasOwn(MARKS, status) ? MARKS[status] : '';
+  return [mark, parts.join(' · ')].filter(Boolean).join(' ');
 }
 
 const VIEWS = {
-  new: { statuses: ['new'], marks: false },
-  all: { statuses: ['new', 'downloaded', 'read'], marks: true },
-  downloaded: { statuses: ['downloaded'], marks: false },
-  read: { statuses: ['read'], marks: false },
+  new: ['new'],
+  all: ['new', 'downloaded', 'read'],
+  downloaded: ['downloaded'],
+  read: ['read'],
 };
 
-// Service lists page through the whole feed and filter by status; a project list shows only its new posts.
+// Service lists page through the whole feed; project lists show every status within one project.
 export function catalogView(listId) {
-  const view = Object.hasOwn(VIEWS, listId) ? VIEWS[listId] : null;
-  if (view) return { project: '', statuses: [...view.statuses], marks: view.marks };
+  if (Object.hasOwn(VIEWS, listId)) return { project: '', statuses: [...VIEWS[listId]] };
   const project = id(listId);
-  return project && project === listId ? { project, statuses: ['new'], marks: false } : null;
+  return project && project === listId ? { project, statuses: [...VIEWS.all] } : null;
 }
 
 // Counts UTF-8 length by hand: TextEncoder.encodeInto stops one character early on Node 26,
