@@ -289,7 +289,7 @@ Reopen the catalog after the reader syncs to see the latest marks.
 
 Update the Worker and plugin together from the same
 [release](https://github.com/demshin/sponsr.crosspoint-plugin/releases). Mixed versions are not supported.
-The [0.6.0 catalog](docs/plan-0.6.0.md) adds compact marks and shows every
+The [0.6.0 catalog](#use) adds compact marks and shows every
 available post in each project. Back up your Worker code and the plugin folder first.
 
 1. Open **your existing Worker** and check its [D1 binding](#d1). If the
