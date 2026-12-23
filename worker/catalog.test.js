@@ -369,8 +369,8 @@ test('every list id maps onto one Sponsr source and one status filter', () => {
   }
 });
 
-test('the bridge announces version 0.6.0 with the existing history capability', () => {
-  assert.equal(VERSION, '0.6.0');
+test('the bridge announces version 0.6.1 with the existing history capability', () => {
+  assert.equal(VERSION, '0.6.1');
   assert.deepEqual(CAPABILITIES, ['catalog', 'bundle', 'epub', 'images', 'history']);
 });
 

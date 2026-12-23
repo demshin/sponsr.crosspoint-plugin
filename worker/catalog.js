@@ -1,7 +1,7 @@
 // Pure catalog helpers: no network access and no secrets, so every rule here is unit-testable.
 
 export const SERVICE = 'sponsr-crosspoint';
-export const VERSION = '0.6.0';
+export const VERSION = '0.6.1';
 export const CAPABILITIES = ['catalog', 'bundle', 'epub', 'images', 'history'];
 
 export const CATALOG_MAX_LISTS = 64;

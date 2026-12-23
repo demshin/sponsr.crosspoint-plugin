@@ -356,6 +356,14 @@ test('characters forbidden in XML are dropped, the source keeps readable escapes
   }
 });
 
+// GHSA-wp8c-jm64-5g84: parse5 before 8.1.1 threw on this pair and the post could not be downloaded.
+test('two lone low surrogates in a row do not break the EPUB', async (t) => {
+  mockFetch(t);
+  const low = String.fromCharCode(0xDC00);
+  const { text } = open(await build('<p>а' + low + low + 'б</p>'));
+  assert.match(text('EPUB/post.xhtml'), /<p>аб<\/p>/);
+});
+
 test('no more than six images are requested and the total stays within 2 MiB', async (t) => {
   const routes = {};
   for (let index = 1; index <= 8; index += 1) routes['https://sponsr.ru/' + index + '.png'] = image(png());

@@ -42,8 +42,8 @@ session stays in a Worker secret. The reader uses a separate bridge key.
 
 1. Enable **Settings → Connectivity → Plugins** on the reader.
 2. Install **Plugin Hub → Community Plugins → Sponsr**. For manual installation,
-   download `sponsr.crosspoint-plugin-0.6.0.zip` from
-   [release 0.6.0](https://github.com/demshin/sponsr.crosspoint-plugin/releases/tag/v0.6.0)
+   download `sponsr.crosspoint-plugin-0.6.1.zip` from
+   [release 0.6.1](https://github.com/demshin/sponsr.crosspoint-plugin/releases/tag/v0.6.1)
    and extract it into `/.crosspoint/plugins/` on the SD card.
    Check that `/.crosspoint/plugins/sponsr/manifest.json` exists.
    Before a release you can [build the ZIP locally](#dev).
@@ -101,9 +101,9 @@ and screenshots.
 **Already have a bridge?** Follow the [update instructions](#update) to keep
 your address and history. Use the button below only for a new installation.
 
-[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/demshin/sponsr.crosspoint-plugin/tree/release-0.6.0/worker)
+[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/demshin/sponsr.crosspoint-plugin/tree/release-0.6.1/worker)
 
-The button uses the `release-0.6.0` branch. If the form won’t open, use the
+The button uses the `release-0.6.1` branch. If the form won’t open, use the
 [manual installation instructions](#manual-worker).
 
 1. Open the button in a new tab. Sign in to Cloudflare, connect GitHub or
@@ -152,8 +152,8 @@ Use a separate bridge and database for each Sponsr account.
 <summary><b>Manual installation without GitHub or GitLab</b></summary>
 
 1. Download `sponsr-worker.js` and `SHA256SUMS` from the same
-   [release](https://github.com/demshin/sponsr.crosspoint-plugin/releases/tag/v0.6.0).
-   Before publication use the files in `dist/preview-060/` from a
+   [release](https://github.com/demshin/sponsr.crosspoint-plugin/releases/tag/v0.6.1).
+   Before publication use the files in `dist/preview-061/` from a
    [local build](#dev). Compare the Worker’s SHA-256 with the entry in `SHA256SUMS`.
 2. In Cloudflare, open **Workers & Pages → Create application → Start with Hello World**.
    Choose an unused name and select **Deploy**.
@@ -213,8 +213,8 @@ file names, reading positions or history.
 Cloudflare Pages provides a second address for the same bridge. Deploy the
 Worker first.
 
-1. Get `sponsr-pages-0.6.0.zip` from the same release or from
-   `dist/preview-060/` after a [local build](#dev). The ZIP contains
+1. Get `sponsr-pages-0.6.1.zip` from the same release or from
+   `dist/preview-061/` after a [local build](#dev). The ZIP contains
    `_worker.js` at the root.
 2. Go to **Workers & Pages → Create application → Pages → Upload assets**.
    Create a project with a unique name, upload the ZIP and deploy.
@@ -443,11 +443,11 @@ in Russian. Run the following from the repository root with Node.js 24 and Pytho
 npm --prefix worker ci
 npm --prefix worker test
 python3 -B -m unittest discover -s tools -p 'test_*.py'
-python3 -B tools/release.py check --tag v0.6.0
-python3 -B tools/release.py build --tag v0.6.0 --out dist/preview-060
+python3 -B tools/release.py check --tag v0.6.1
+python3 -B tools/release.py build --tag v0.6.1 --out dist/preview-061
 ```
 
 The local build writes the plugin ZIP, Worker module, Pages ZIP,
-`SHA256SUMS` and release notes to `dist/preview-060/`. It publishes nothing.
+`SHA256SUMS` and release notes to `dist/preview-061/`. It publishes nothing.
 
 [MIT license](LICENSE).

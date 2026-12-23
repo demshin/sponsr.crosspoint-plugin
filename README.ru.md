@@ -42,8 +42,8 @@ Worker работает в твоём аккаунте Cloudflare. По запр
 
 1. На ридере включи **Settings → Connectivity → Plugins**.
 2. Установи **Plugin Hub → Community Plugins → Sponsr**. Для ручной установки
-   скачай `sponsr.crosspoint-plugin-0.6.0.zip` со страницы
-   [выпуска 0.6.0](https://github.com/demshin/sponsr.crosspoint-plugin/releases/tag/v0.6.0)
+   скачай `sponsr.crosspoint-plugin-0.6.1.zip` со страницы
+   [выпуска 0.6.1](https://github.com/demshin/sponsr.crosspoint-plugin/releases/tag/v0.6.1)
    и распакуй в `/.crosspoint/plugins/` на SD-карте. Должен получиться файл
    `/.crosspoint/plugins/sponsr/manifest.json`. До выхода выпуска ZIP можно
    [собрать локально](#dev).
@@ -99,9 +99,9 @@ Worker работает в твоём аккаунте Cloudflare. По запр
 **Уже пользуешься мостом?** Перейди к [обновлению](#update), чтобы сохранить
 адрес и историю. Кнопка нужна только для новой установки.
 
-[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/demshin/sponsr.crosspoint-plugin/tree/release-0.6.0/worker)
+[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/demshin/sponsr.crosspoint-plugin/tree/release-0.6.1/worker)
 
-Кнопка ставит мост из ветки выпуска `release-0.6.0`. Если форма не открывается,
+Кнопка ставит мост из ветки выпуска `release-0.6.1`. Если форма не открывается,
 поставь мост [вручную](#manual-worker).
 
 1. Открой кнопку в новой вкладке. Войди в Cloudflare, подключи GitHub или
@@ -151,8 +151,8 @@ Worker работает в твоём аккаунте Cloudflare. По запр
 <summary><b>Мост без GitHub и GitLab или до выхода тега</b></summary>
 
 1. Скачай `sponsr-worker.js` и `SHA256SUMS` из одного
-   [выпуска](https://github.com/demshin/sponsr.crosspoint-plugin/releases/tag/v0.6.0).
-   До публикации возьми `dist/preview-060/sponsr-worker.js` и `dist/preview-060/SHA256SUMS`
+   [выпуска](https://github.com/demshin/sponsr.crosspoint-plugin/releases/tag/v0.6.1).
+   До публикации возьми `dist/preview-061/sponsr-worker.js` и `dist/preview-061/SHA256SUMS`
    из [локальной сборки](#dev). Сверь SHA-256 модуля со строкой в `SHA256SUMS`.
 2. В Cloudflare открой **Workers & Pages → Create application → Start with Hello World**.
    Задай имя и нажми **Deploy**.
@@ -207,8 +207,8 @@ Worker работает в твоём аккаунте Cloudflare. По запр
 
 Cloudflare Pages даёт тому же мосту второй адрес. Сначала [разверни Worker](#deploy).
 
-1. Возьми `sponsr-pages-0.6.0.zip` из того же выпуска или
-   `dist/preview-060/sponsr-pages-0.6.0.zip` из [локальной сборки](#dev).
+1. Возьми `sponsr-pages-0.6.1.zip` из того же выпуска или
+   `dist/preview-061/sponsr-pages-0.6.1.zip` из [локальной сборки](#dev).
    В корне архива лежит `_worker.js`.
 2. В Cloudflare открой **Workers & Pages → Create application → Pages →
    Upload assets**. Создай проект с уникальным именем, перетащи ZIP и разверни.
@@ -440,11 +440,11 @@ python3 tools/set-sponsr-session.py --name ИМЯ_ТВОЕГО_WORKER
 npm --prefix worker ci
 npm --prefix worker test
 python3 -B -m unittest discover -s tools -p 'test_*.py'
-python3 -B tools/release.py check --tag v0.6.0
-python3 -B tools/release.py build --tag v0.6.0 --out dist/preview-060
+python3 -B tools/release.py check --tag v0.6.1
+python3 -B tools/release.py build --tag v0.6.1 --out dist/preview-061
 ```
 
-В `dist/preview-060/` появятся архив плагина, модуль Worker, архив Pages, контрольные
+В `dist/preview-061/` появятся архив плагина, модуль Worker, архив Pages, контрольные
 суммы `SHA256SUMS` и описание выпуска. Локальная сборка ничего не публикует.
 
 [Лицензия MIT](LICENSE).

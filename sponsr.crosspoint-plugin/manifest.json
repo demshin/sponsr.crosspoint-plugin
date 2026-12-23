@@ -2,7 +2,7 @@
   "name": "sponsr",
   "title": "Sponsr",
   "description": "Requires a computer, Sponsr subscriptions, and a Cloudflare account. Open File Transfer on the reader. Visit its address on your computer and choose Plugins > Sponsr.",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "author": "demshin",
   "mount": "settings",
   "compatibility": {

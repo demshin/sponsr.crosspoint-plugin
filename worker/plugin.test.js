@@ -15,7 +15,7 @@ const ORIGIN = 'https://bridge.example.workers.dev';
 const KEY = 'K'.repeat(20) + 'k'.repeat(20);
 const SAVED_KEY = 'S'.repeat(40);
 const SERVICE = {
-  service: 'sponsr-crosspoint', version: '0.6.0', capabilities: ['catalog', 'bundle', 'epub', 'images', 'history'],
+  service: 'sponsr-crosspoint', version: '0.6.1', capabilities: ['catalog', 'bundle', 'epub', 'images', 'history'],
 };
 const LISTS = {
   lists: [
@@ -374,10 +374,10 @@ test('the bilingual wizard keeps its draft until the public Test and save action
       ? ['Настроить с нуля', 'У меня уже есть мост', 'Проверить и сохранить']
       : ['Set up from scratch', 'I already have a bridge', 'Test and save']) assert(html.includes(label), label);
     for (const anchor of ['key', 'sess', 'deploy', 'd1', 'manual-worker', 'pages', 'update', 'connect', 'use']) {
-      const guide = ru ? '/blob/v0.6.0/README.ru.md' : '/tree/v0.6.0';
+      const guide = ru ? '/blob/v0.6.1/README.ru.md' : '/tree/v0.6.1';
       assert(html.includes(guide + '#' + anchor + '"'), anchor);
     }
-    assert.match(html, /https:\/\/deploy\.workers\.cloudflare\.com\/\?url=https:\/\/github\.com\/demshin\/sponsr\.crosspoint-plugin\/tree\/release-0\.6\.0\/worker/);
+    assert.match(html, /https:\/\/deploy\.workers\.cloudflare\.com\/\?url=https:\/\/github\.com\/demshin\/sponsr\.crosspoint-plugin\/tree\/release-0\.6\.1\/worker/);
     const deployment = /<section data-ref="deployStep"[^>]*>(.*?)<\/section>/.exec(html)[1];
     const links = [...deployment.matchAll(/<a ([^>]+)>(.*?)<\/a>/g)];
     assert.equal(links.length, 5);
@@ -468,8 +468,8 @@ function deliver(name, { meta, vars }) {
   return { method: request.method, url: substitute(request.url, options), headers, body: substitute(request.body, options) };
 }
 
-test('the 0.6.0 bundle keeps the config, download method and folder on the reader', async () => {
-  assert.equal(manifest.version, '0.6.0');
+test('the 0.6.1 bundle keeps the config, download method and folder on the reader', async () => {
+  assert.equal(manifest.version, '0.6.1');
   assert.equal(device.version, manifest.version);
   for (const file of manifest.files) assert(statSync(new URL(file, bundle)).isFile());
   assert(statSync(new URL('manifest.json', bundle)).size < 8192);
@@ -662,7 +662,7 @@ test('saving writes the checked bridge and keeps fields from an older config', a
   assert.equal(h.elements.connection.hidden, false);
   assert.equal(h.elements.firstPost.hidden, true);
   assert.equal(h.elements.helpUpdate.hidden, true);
-  assert.equal(h.elements.versions.textContent, 'Версия плагина: 0.6.0. Версия моста: 0.6.0.');
+  assert.equal(h.elements.versions.textContent, 'Версия плагина: 0.6.1. Версия моста: 0.6.1.');
   assert.equal(h.elements.token.value, '');
   assert.match(h.elements.token.placeholder, /Ключ сохранён/);
   assert.equal(h.elements.address.value, ORIGIN);
@@ -876,7 +876,7 @@ test('a bridge without its post history names that stage and does not save', asy
 test('each locale links connection failures to the relevant recovery instructions', async () => {
   for (const languages of [['en'], ['ru']]) {
     const ru = languages[0] === 'ru';
-    const guide = ru ? '/blob/v0.6.0/README.ru.md' : '/tree/v0.6.0';
+    const guide = ru ? '/blob/v0.6.1/README.ru.md' : '/tree/v0.6.1';
     const assertHelp = (h, ref, anchor) => {
       assert.equal(h.elements[ref].hidden, false);
       const link = new RegExp('data-ref="' + ref + '"[^>]*><a [^>]*href="([^"]+)"').exec(h.container.innerHTML);
@@ -947,22 +947,22 @@ test('the bridge version is reset for each check and shown right after GET /', a
   const versions = () => h.elements.versions.textContent;
   fill(h, ORIGIN, KEY);
   await h.click('check');
-  assert.equal(versions(), 'Версия плагина: 0.6.0. Версия моста: 0.4.0.');
+  assert.equal(versions(), 'Версия плагина: 0.6.1. Версия моста: 0.4.0.');
 
   service = ok(SERVICE);
   let answer;
   lists = () => new Promise(resolve => { answer = resolve; });
   const pending = h.click('check');
   while (!answer) await new Promise(resolve => setImmediate(resolve));
-  assert.equal(versions(), 'Версия плагина: 0.6.0. Версия моста: 0.6.0.');
+  assert.equal(versions(), 'Версия плагина: 0.6.1. Версия моста: 0.6.1.');
   answer(reply(401, { code: 'BAD_KEY', error: 'x' }));
   await pending;
   assert.match(h.details(), /мост не принял ключ/);
-  assert.equal(versions(), 'Версия плагина: 0.6.0. Версия моста: 0.6.0.');
+  assert.equal(versions(), 'Версия плагина: 0.6.1. Версия моста: 0.6.1.');
 
   service = reply(404, 'Not found');
   await h.click('check');
-  assert.equal(versions(), 'Версия плагина: 0.6.0.');
+  assert.equal(versions(), 'Версия плагина: 0.6.1.');
 
   service = ok(SERVICE);
   lists = () => ok(LISTS);
@@ -970,13 +970,13 @@ test('the bridge version is reset for each check and shown right after GET /', a
   h.elements.address.value = '';
   await h.click('check');
   assert.match(h.details(), /не указан адрес/);
-  assert.equal(versions(), 'Версия плагина: 0.6.0.');
+  assert.equal(versions(), 'Версия плагина: 0.6.1.');
 });
 
 test('untrusted bridge diagnostics cannot display a key or session value', async () => {
   const secret = '01234567890123456789012345678901';
   const h = await ready({ relay: bridge({
-    service: ok({ ...SERVICE, version: '0.6.0' + secret }),
+    service: ok({ ...SERVICE, version: '0.6.1' + secret }),
     lists: reply(500, { code: 'FAILED_' + SAVED_KEY, error: 'Bad token ' + KEY + ' session ' + secret }),
   }) });
   fill(h, ORIGIN, KEY);
@@ -1007,7 +1007,7 @@ test('a bridge without post history stops before the key is sent and asks for a 
     [{ service: 'sponsr-crosspoint' }, 'неизвестна', [/история постов/, /каталог подписок/, /скачивание EPUB на ридер/]],
     [{ service: 'sponsr-crosspoint', version: '0.4.0', capabilities: ['catalog', 'bundle', 'epub', 'images'] }, '0.4.0',
       [/история постов/]],
-    [{ ...SERVICE, capabilities: ['catalog', 'images', 'history'] }, '0.6.0', [/скачивание EPUB на ридер/]],
+    [{ ...SERVICE, capabilities: ['catalog', 'images', 'history'] }, '0.6.1', [/скачивание EPUB на ридер/]],
   ];
   for (const [answer, version, missing] of cases) {
     const label = JSON.stringify(answer);
@@ -1019,12 +1019,12 @@ test('a bridge without post history stops before the key is sent and asks for a 
     assert.equal(h.writes.length, 0, label);
     assert.equal(h.status(), 'Не сохранено. Прежние настройки не изменены.', label);
     assert.match(h.details(), /^Этап: связь с мостом\./, label);
-    assert.match(h.details(), /мост не поддерживает функции, нужные плагину 0\.6\.0:/, label);
+    assert.match(h.details(), /мост не поддерживает функции, нужные плагину 0\.6\.1:/, label);
     for (const pattern of missing) assert.match(h.details(), pattern, label);
     assert.doesNotMatch(h.details(), /иллюстрации в EPUB/, label);
-    assert.match(h.details(), /Что сделать: Обнови мост до версии 0\.6\.0/, label);
+    assert.match(h.details(), /Что сделать: Обнови мост до версии 0\.6\.1/, label);
     assert.match(h.details(), /Ключ не отправлялся/, label);
-    assert.equal(h.elements.versions.textContent, 'Версия плагина: 0.6.0. Версия моста: ' + version + '.', label);
+    assert.equal(h.elements.versions.textContent, 'Версия плагина: 0.6.1. Версия моста: ' + version + '.', label);
     for (const ref of HELP_REFS) assert.equal(h.elements[ref].hidden, ref !== 'helpUpdate', ref);
     assert.equal(h.elements.token.value, KEY, label);
     assert.equal(h.elements.fields.disabled, false, label);
@@ -1052,15 +1052,15 @@ test('missing illustrations and different versions only add a hint about which p
   await older.click('save');
   assert.equal(older.writes.length, 1);
   assert.match(older.details(), /все функции плагина/);
-  assert.match(older.details(), /Мост 0\.5\.2 старше плагина 0\.6\.0: обнови мост до версии 0\.6\.0\./);
+  assert.match(older.details(), /Мост 0\.5\.2 старше плагина 0\.6\.1: обнови мост до версии 0\.6\.1\./);
   assert.equal(older.elements.helpUpdate.hidden, false);
 
-  const newer = await ready({ relay: bridge({ service: ok({ ...SERVICE, version: '0.6.1' }) }) });
+  const newer = await ready({ relay: bridge({ service: ok({ ...SERVICE, version: '0.6.2' }) }) });
   fill(newer, ORIGIN, KEY);
   await newer.click('check');
   assert.match(newer.status(), /^Подключение работает/);
   assert.match(newer.details(), /все функции плагина/);
-  assert.match(newer.details(), /Мост 0\.6\.1 новее плагина 0\.6\.0: обнови плагин Sponsr до версии 0\.6\.1\./);
+  assert.match(newer.details(), /Мост 0\.6\.2 новее плагина 0\.6\.1: обнови плагин Sponsr до версии 0\.6\.2\./);
   assert.equal(newer.elements.helpUpdate.hidden, true);
 
   // Numbers compare as numbers, not text.
@@ -1200,7 +1200,7 @@ test('a new key never reaches the saved bridge through its still-filled address'
   const h = await ready({ config: { worker_url: ORIGIN, token: SAVED_KEY, legacy: 'keep' } });
   const versions = () => h.elements.versions.textContent;
   await h.click('check');
-  assert.equal(versions(), 'Версия плагина: 0.6.0. Версия моста: 0.6.0.');
+  assert.equal(versions(), 'Версия плагина: 0.6.1. Версия моста: 0.6.1.');
   const checked = h.relays.length;
 
   await showKeyStep(h);
@@ -1212,7 +1212,7 @@ test('a new key never reaches the saved bridge through its still-filled address'
   assert.match(h.status(), /После замены BRIDGE_TOKEN сохрани новый ключ и на ридере/);
   assert.match(h.details(), /Поле «Адрес моста» очищено/);
   assert.match(h.details(), /Введи адрес снова/);
-  assert.equal(versions(), 'Версия плагина: 0.6.0.');
+  assert.equal(versions(), 'Версия плагина: 0.6.1.');
   assert.equal(h.page.active, h.elements.generated);
   assert.equal(h.relays.length, checked);
   assert.equal(h.writes.length, 0);
@@ -1261,11 +1261,11 @@ test('generating a key clears only an address that points at the saved bridge', 
   const typed = await ready({ config: { worker_url: ORIGIN, token: SAVED_KEY } });
   typed.elements.address.value = NEW_ORIGIN;
   await typed.click('check');
-  assert.equal(typed.elements.versions.textContent, 'Версия плагина: 0.6.0.');
+  assert.equal(typed.elements.versions.textContent, 'Версия плагина: 0.6.1.');
   typed.elements.token.value = KEY;
   await typed.click('check');
   const versions = typed.elements.versions.textContent;
-  assert.equal(versions, 'Версия плагина: 0.6.0. Версия моста: 0.6.0.');
+  assert.equal(versions, 'Версия плагина: 0.6.1. Версия моста: 0.6.1.');
   await showKeyStep(typed);
   await typed.click('generate');
   assert.equal(typed.elements.address.value, NEW_ORIGIN);
@@ -1290,7 +1290,7 @@ test('on a fresh install, generating keeps the typed address, the version and th
     h.elements.token.value = KEY;
     await h.click('check');
     const versions = h.elements.versions.textContent;
-    assert.equal(versions, 'Версия плагина: 0.6.0. Версия моста: 0.6.0.');
+    assert.equal(versions, 'Версия плагина: 0.6.1. Версия моста: 0.6.1.');
     await showKeyStep(h);
     await h.click('generate');
     assert.equal(h.elements.address.value, ORIGIN);
@@ -1310,7 +1310,7 @@ test('a saved address without a saved key is cleared too, so a new key reaches i
     assert.equal(h.elements.address.value, ORIGIN, label);
     h.elements.token.value = KEY;
     await h.click('check');
-    assert.equal(h.elements.versions.textContent, 'Версия плагина: 0.6.0. Версия моста: 0.6.0.', label);
+    assert.equal(h.elements.versions.textContent, 'Версия плагина: 0.6.1. Версия моста: 0.6.1.', label);
     const checked = h.relays.length;
 
     await showKeyStep(h);
@@ -1319,7 +1319,7 @@ test('a saved address without a saved key is cleared too, so a new key reaches i
     assert.match(key, /^[A-Za-z0-9_-]{43}$/, label);
     assert.equal(h.elements.token.value, key, label);
     assert.equal(h.elements.address.value, '', label);
-    assert.equal(h.elements.versions.textContent, 'Версия плагина: 0.6.0.', label);
+    assert.equal(h.elements.versions.textContent, 'Версия плагина: 0.6.1.', label);
     // No saved key, so there is nothing to keep working until the next save.
     assert.equal(h.status(), 'Ключ создан и подставлен в поле «Ключ моста». Скопируй его в секрет BRIDGE_TOKEN.', label);
     assert.match(h.details(), /Поле «Адрес моста» очищено/, label);

@@ -575,6 +575,10 @@ def release_notes(version, plugin_zip, pages_zip, capabilities, worker, bridge):
         "",
         f"[English setup]({guide}#setup) · [Pages]({guide}#pages) · [Update]({guide}#update) · [Русский]({russian}#setup)",
         "",
+        "**New in 0.6.1.** The bridge uses parse5 8.1.1, which fixes "
+        "[GHSA-wp8c-jm64-5g84](https://github.com/advisories/GHSA-wp8c-jm64-5g84). "
+        "Some posts with broken emoji characters could not be downloaded; now they can. The catalog and settings are unchanged.",
+        "",
         "Each project lists all its available posts. At the start of the second line, "
         "`+` means downloaded and `x` means finished. "
         "New posts have no mark. Selecting a marked post downloads another copy. "
@@ -591,6 +595,10 @@ def release_notes(version, plugin_zip, pages_zip, capabilities, worker, bridge):
         "You can keep the saved bridge key by leaving its field blank at the same address.",
         "",
         "## Русский",
+        "",
+        "**Что нового в 0.6.1.** В мосте обновлён parse5 до 8.1.1 с исправлением "
+        "[GHSA-wp8c-jm64-5g84](https://github.com/advisories/GHSA-wp8c-jm64-5g84). "
+        "Некоторые статьи с повреждёнными символами эмодзи не скачивались, теперь скачиваются. Каталог и настройки не изменились.",
         "",
         "В каждом проекте видны все его доступные посты. В начале второй строки `+` — скачано, "
         "`x` — дочитано. У новых постов нет метки. Если выбрать пост с меткой, ридер скачает ещё одну копию. "
